@@ -690,11 +690,14 @@ function route(PDO $db, array $config, string $method, string $route): void
             $stmt->execute([$id]);
             $assignments = $stmt->fetchAll();
             $viewer = current_user($db);
+            $reportStmt = $db->prepare("SELECT MAX(id) FROM review_events WHERE assignment_id = ? AND event_type = 'report'");
             $csStmt = $db->prepare('SELECT changeset_id FROM assignment_changesets WHERE assignment_id = ? ORDER BY changeset_id ASC');
             $likeCountStmt = $db->prepare('SELECT COUNT(*) FROM likes WHERE assignment_id = ?');
             $myLikeStmt = $db->prepare('SELECT 1 FROM likes WHERE assignment_id = ? AND user_id = ?');
             foreach ($assignments as &$a) {
                 $csStmt->execute([$a['id']]);
+                $reportStmt->execute([$a['id']]);
+                $a['report_version'] = ($reportId = $reportStmt->fetchColumn()) ? (string)$reportId : null;
                 $a['changeset_ids'] = array_map('intval', array_column($csStmt->fetchAll(), 'changeset_id'));
                 $a['id'] = (int)$a['id'];
                 $a['user_id'] = (int)$a['user_id'];
@@ -723,6 +726,7 @@ function route(PDO $db, array $config, string $method, string $route): void
             }
             out([
                 'request' => present_request($req, request_assignment_counts($db, $id)),
+                'quest_facilities' => quest_facilities($db, $id),
                 'assignments' => $assignments,
                 'events' => $events,
                 'supported_by_me' => $supportedByMe,
@@ -958,7 +962,10 @@ function route(PDO $db, array $config, string $method, string $route): void
                 fail(409, 'この参加はすでに報告済みです');
             }
             $b = body_json();
-            if (!valid_text($b['comment'] ?? null, 1, 2000)) {
+            $facilities = quest_facilities($db, $id);
+            $comment = $b['comment'] ?? null;
+            if ($facilities && is_string($comment) && trim($comment) === '') $comment = null;
+            if ((!$facilities || $comment !== null) && !valid_text($comment, 1, 2000)) {
                 fail(400, '報告コメントは1〜2000文字で入力してください');
             }
             $changesets = $b['changeset_ids'] ?? [];
@@ -975,14 +982,21 @@ function route(PDO $db, array $config, string $method, string $route): void
             }
             $db->beginTransaction();
             try {
-                $stmt = $db->prepare('UPDATE assignments SET status = ?, updated_at = ? WHERE id = ?');
-                $stmt->execute(['reported', now(), $myAssignment['id']]);
+                $stmt = $db->prepare('UPDATE assignments SET status = ?, updated_at = ? WHERE id = ? AND status = ?');
+                $stmt->execute(['reported', now(), $myAssignment['id'], $myAssignment['status']]);
+                if ($stmt->rowCount() !== 1) {
+                    $db->rollBack();
+                    fail(409, '報告状態が変わりました');
+                }
+                if ($facilities) {
+                    submission_query($db, 'DELETE FROM assignment_changesets WHERE assignment_id = ?', [$myAssignment['id']]);
+                }
                 $insert = str_starts_with($config['db_dsn'], 'sqlite:') ? 'INSERT OR IGNORE' : 'INSERT IGNORE';
                 $ins = $db->prepare($insert . ' INTO assignment_changesets (assignment_id, changeset_id, created_at) VALUES (?, ?, ?)');
                 foreach (array_keys($csIds) as $ci) {
                     $ins->execute([$myAssignment['id'], $ci, now()]);
                 }
-                log_event($db, $id, (int)$myAssignment['id'], (int)$me['id'], 'report', trim($b['comment']));
+                log_event($db, $id, (int)$myAssignment['id'], (int)$me['id'], 'report', $comment !== null ? trim($comment) : null);
                 recompute_status($db, $id);
                 $db->commit();
             } catch (Throwable $e) {
@@ -993,7 +1007,8 @@ function route(PDO $db, array $config, string $method, string $route): void
         }
 
         if ($action === 'review') {
-            if (!$isOwner) {
+            $facilities = quest_facilities($db, $id);
+            if ($facilities ? !is_submission_admin($config, $me) : !$isOwner) {
                 fail(403, '依頼者のみ確認できます');
             }
             $b = body_json();
@@ -1018,11 +1033,36 @@ function route(PDO $db, array $config, string $method, string $route): void
             if ($target['status'] !== 'reported') {
                 fail(409, '報告済みの参加のみ確認できます');
             }
+            $version = null;
+            $links = [];
+            if ($facilities) {
+                $version = submission_id($b['report_version'] ?? null);
+                if (!$version || (int)submission_query($db, "SELECT MAX(id) FROM review_events WHERE assignment_id = ? AND event_type = 'report'",
+                    [$target['id']])->fetchColumn() !== $version) {
+                    fail(409, '報告が更新されました。再読み込みしてください');
+                }
+                if ($act === 'approve') {
+                    $changesets = submission_query($db, 'SELECT changeset_id FROM assignment_changesets WHERE assignment_id = ?',
+                        [$target['id']])->fetchAll(PDO::FETCH_COLUMN);
+                    $links = review_quest_links($b['links'] ?? null, array_map('intval', $changesets));
+                }
+            }
+            $comment = $comment !== null ? trim($comment) : null;
             $next = $act === 'approve' ? 'approved' : 'changes_requested';
-            $stmt = $db->prepare('UPDATE assignments SET status = ?, updated_at = ? WHERE id = ?');
-            $stmt->execute([$next, now(), $target['id']]);
-            log_event($db, $id, (int)$target['id'], (int)$me['id'], $act, $comment !== null ? trim($comment) : null);
+            $db->beginTransaction();
+            $updated = submission_query($db, "UPDATE assignments SET status = ?, updated_at = ?
+                WHERE id = ? AND status = 'reported'", [$next, now(), $target['id']]);
+            if ($updated->rowCount() !== 1 || ($version && (int)submission_query($db,
+                "SELECT MAX(id) FROM review_events WHERE assignment_id = ? AND event_type = 'report'", [$target['id']])->fetchColumn() !== $version)) {
+                $db->rollBack();
+                fail(409, '報告状態が変わりました');
+            }
+            if ($links) {
+                record_quest_results($db, $id, (int)$me['id'], $links, $comment);
+            }
+            log_event($db, $id, (int)$target['id'], (int)$me['id'], $act, $comment);
             recompute_status($db, $id);
+            $db->commit();
             out(['ok' => true, 'request' => present_request(fetch_request($db, $id), request_assignment_counts($db, $id))]);
         }
 

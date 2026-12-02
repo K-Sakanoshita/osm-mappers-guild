@@ -203,3 +203,5 @@ body.picking .map-wrap { position: fixed; inset: 0; z-index: 60; }
 .submission-comparison tbody tr.comparison-highlight { background: #fff2cb; }
 .submission-review .comparison-pin { margin: 0; color: #fff; background: #254d83; border: 2px solid white; border-radius: 16px; min-width: 31px; min-height: 31px; padding: 2px 6px; font: bold 13px system-ui, sans-serif; cursor: pointer; }
 .submission-review .comparison-pin-current { background: var(--primary-dark); }
+
+.changeset-review-map { height: 300px; background: var(--border); margin-block: 8px; }

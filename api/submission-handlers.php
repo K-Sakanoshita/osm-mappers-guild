@@ -268,7 +268,7 @@ function change_submission(PDO $db, int $userId, array $row, bool $admin): void
         'return' => ['pending' => 'returned'],
         'reject' => ['pending' => 'rejected'],
         'approve' => ['pending' => 'approved'],
-        'complete' => ['pending' => 'completed', 'approved' => 'completed'],
+        'complete' => ['pending' => 'completed'],
     ] : [
         'resubmit' => ['returned' => 'pending'],
         'cancel' => ['pending' => 'cancelled', 'returned' => 'cancelled'],
@@ -328,6 +328,82 @@ function change_submission(PDO $db, int $userId, array $row, bool $admin): void
     $result = submission_query($db, 'SELECT * FROM submissions WHERE id = ?', [$id])->fetch();
     $db->commit();
     out(['submission' => present_submission($result, $admin)]);
+}
+
+function quest_facilities(PDO $db, int $requestId): array
+{
+    return submission_query($db, 'SELECT id, name, status FROM submissions WHERE request_id = ? OR quest_request_id = ? ORDER BY id',
+        [$requestId, $requestId])->fetchAll();
+}
+
+function fetch_changeset_xml(int $id): string
+{
+    $curl = curl_init("https://api.openstreetmap.org/api/0.6/changeset/$id/download");
+    curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_USERAGENT => 'OSM Mappers Guild']);
+    $body = curl_exec($curl);
+    $code = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    if ($code === 404) fail(422, '報告されたChangesetが見つかりません');
+    if ($code !== 200 || !is_string($body)) fail(502, 'Changesetを取得できませんでした');
+    return $body;
+}
+
+function changeset_objects(int $id): array
+{
+    $xml = simplexml_load_string(fetch_changeset_xml($id), SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    if (!$xml || $xml->getName() !== 'osmChange') fail(502, 'Changesetの内容を読み取れませんでした');
+    $objects = [];
+    foreach ($xml->children() as $action) {
+        foreach ($action->children() as $element) {
+            $key = $element->getName() . '/' . (string)$element['id'];
+            $version = (int)$element['version'];
+            if (!isset($objects[$key]) || $version >= $objects[$key]['version']) {
+                $objects[$key] = ['version' => $version, 'deleted' => $action->getName() === 'delete'];
+            }
+        }
+    }
+    return $objects;
+}
+
+function review_quest_links($links, array $changesets): array
+{
+    if (!is_array($links) || !array_is_list($links) || !$links || count($links) > 50) {
+        fail(400, '地図から施設候補に紐づける地物を選択してください');
+    }
+    $objects = [];
+    $results = [];
+    foreach ($links as $link) {
+        $id = submission_id($link['submission_id'] ?? null);
+        $type = $link['osm_type'] ?? null;
+        $osmId = submission_id($link['osm_id'] ?? null);
+        $changeset = submission_id($link['changeset_id'] ?? null);
+        if (!$id || isset($results[$id]) || !in_array($type, ['node', 'way', 'relation'], true) || !$osmId
+            || !$changeset || !in_array($changeset, $changesets, true)) {
+            fail(400, '施設候補と報告されたChangesetの地物を指定してください');
+        }
+        $objects[$changeset] ??= changeset_objects($changeset);
+        $object = $objects[$changeset]["$type/$osmId"] ?? null;
+        if (!$object || $object['deleted']) {
+            fail(422, '指定した地物は報告されたChangesetの追加・変更地物ではありません');
+        }
+        $results[$id] = [$type, $osmId, $changeset];
+    }
+    ksort($results);
+    return $results;
+}
+
+function record_quest_results(PDO $db, int $requestId, int $actor, array $links, ?string $comment): void
+{
+    foreach ($links as $id => [$type, $osmId, $changeset]) {
+        $updated = submission_query($db, "UPDATE submissions SET status = 'completed', osm_type = ?, osm_id = ?,
+            changeset_id = ?, review_comment = ?, updated_at = ?, version = version + 1
+            WHERE id = ? AND (request_id = ? OR quest_request_id = ?) AND status = 'approved'",
+            [$type, $osmId, $changeset, $comment, now(), $id, $requestId, $requestId]);
+        if ($updated->rowCount() !== 1) {
+            $db->rollBack();
+            fail(409, '候補の状態が変わりました。画面を開き直してください');
+        }
+        log_submission($db, $id, $actor, 'complete', $comment);
+    }
 }
 
 function nearby_submissions(PDO $db, array $row): array
@@ -443,6 +519,10 @@ function route_submissions(PDO $db, array $config, string $method, string $route
             if ($admin) {
                 $result['history'] = submission_query($db, 'SELECT * FROM submission_events WHERE submission_id = ? ORDER BY id', [$id])->fetchAll();
                 $result['nearby'] = nearby_submissions($db, $row);
+                $requestId = $result['submission']['request_id'];
+                $result['quest_candidates'] = $requestId ? submission_query($db,
+                    'SELECT id, name, status, source_app, external_id FROM submissions
+                     WHERE request_id = ? OR quest_request_id = ? ORDER BY id', [$requestId, $requestId])->fetchAll() : [];
             }
             out($result);
         }

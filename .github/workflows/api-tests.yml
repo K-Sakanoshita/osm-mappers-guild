@@ -22,13 +22,14 @@ jobs:
       - name: Install PHP SQLite support
         run: |
           sudo apt-get update
-          sudo apt-get install -y php-cli php-sqlite3 php-mbstring
+          sudo apt-get install -y php-cli php-sqlite3 php-mbstring php-xml
       - name: Validate syntax
         run: |
           php -l api/index.php
           php -l api/submission-handlers.php
           node --check frontend/app.js
           node --check frontend/submissions.js
+          node --check frontend/changeset-map.js
           node tests/social_ui_test.cjs
           node tests/social_draft_test.cjs
           node tests/mypage_test.cjs

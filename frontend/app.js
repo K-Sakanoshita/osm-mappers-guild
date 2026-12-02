@@ -482,6 +482,8 @@ function renderDetail() {
   const d = state.detail;
   if (!d) return;
   const r = d.request;
+  const questFacilities = d.quest_facilities || [];
+  const unconfirmedFacilities = questFacilities.filter(facility => facility.status === 'approved');
   const me = state.me;
   const isOwner = me && me.id === r.user_id;
   const myAssignment = me ? d.assignments.find((a) => a.user_id === me.id) : null;
@@ -518,7 +520,7 @@ function renderDetail() {
           ${me && a.user_id !== me.id && (a.liked_by_me || (a.status === 'approved' && r.status !== 'withdrawn')) ? `
             <button class="btn btn-small" data-like-toggle="${a.id}" data-next-active="${a.liked_by_me ? 'false' : 'true'}" type="button">${a.liked_by_me ? 'いいねを取り消す' : 'いいね'}</button>` : ''}
           </div>
-          ${isOwner && a.status === 'reported' ? `
+          ${isOwner && a.status === 'reported' && !questFacilities.length ? `
             <div style="margin-top:8px">
               <textarea id="review-comment-${a.id}" rows="2" style="width:100%" placeholder="確認コメント（任意）"></textarea>
               <div class="actions">
@@ -634,18 +636,20 @@ function renderDetail() {
   });
 
   // 作業報告フォーム（参加中で未報告/修正依頼のとき）
-  if (me && myAssignment && ['joined', 'changes_requested'].includes(myAssignment.status) && r.status !== 'withdrawn') {
+  if (me && myAssignment && ['joined', 'changes_requested'].includes(myAssignment.status) &&
+      !['withdrawn', 'completed'].includes(r.status) && (!questFacilities.length || unconfirmedFacilities.length)) {
     $('report-area').innerHTML = `
       <h3>作業報告</h3>
       <form class="form" id="report-form">
-        <label>報告コメント
-          <textarea id="report-comment" rows="4" required maxlength="2000" placeholder="実施した内容、現地確認の結果など"></textarea>
+        <label>報告コメント${questFacilities.length ? '（任意）' : ''}
+          <textarea id="report-comment" rows="4" ${questFacilities.length ? '' : 'required'} maxlength="2000" placeholder="実施した内容、現地確認の結果など"></textarea>
         </label>
         <div class="changeset-picker">
           <strong>Changeset（必須、複数選択可）</strong>
           <p class="hint">${r.area ? '対象エリアと重なるあなたの Changeset を取得します。' : 'あなたの最近の Changeset を取得します。'}依頼に関係するものを選んでください。</p>
           <button id="report-fetch-changesets" class="btn btn-small" type="button">Changeset を取得</button>
           <div id="report-changeset-list" aria-live="polite"></div>
+          ${questFacilities.length ? '<label>Changeset ID を直接指定（複数はカンマ・空白区切り） <input id="quest-changeset-ids" inputmode="text"></label>' : ''}
         </div>
         <p class="error-text" id="report-error"></p>
         <button class="btn btn-primary" type="submit">報告する</button>
@@ -689,15 +693,23 @@ function renderDetail() {
     });
     $('report-form').addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      if (selectedChangesets.size === 0 || selectedChangesets.size > 50) {
+      const body = { comment: $('report-comment').value, changeset_ids: [...selectedChangesets] };
+      if (questFacilities.length) {
+        const manual = $('quest-changeset-ids').value.trim().split(/[\s,、]+/).filter(Boolean);
+        if (manual.some(id => !/^[1-9][0-9]*$/.test(id))) {
+          $('report-error').textContent = 'Changeset ID は正の整数で指定してください';
+          return;
+        }
+        body.changeset_ids = [...new Set([...body.changeset_ids.map(String), ...manual])];
+      }
+      if (!body.changeset_ids.length || body.changeset_ids.length > 50) {
         $('report-error').textContent = 'Changeset を1〜50件選んでください';
         return;
       }
-      const ids = Array.from(selectedChangesets);
       try {
         await api('/requests/' + r.id + '/report', {
           method: 'POST',
-          body: { comment: $('report-comment').value, changeset_ids: ids },
+          body,
         });
         toast('報告しました');
         await openDetail(r.id);

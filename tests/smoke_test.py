@@ -543,17 +543,40 @@ check("submission: approval creates ordinary located request", s == 200 and d["r
       and "非公開の現地確認" not in str(d) and "test-1" not in str(d), d)
 check("submission: other admin cannot complete the owner's request",
       call(C, "POST", f"/requests/{published}/complete", {}, csrfC)[0] == 403)
-check("submission: owner uses normal request completion",
-      call(A, "POST", f"/requests/{published}/complete", {}, csrfA)[0] == 200)
-s, d = call(B, "GET", owner_path, raw_headers=app)
-check("submission: request completion does not set OSM result", d["submission"]["status"] == "approved"
-      and d["submission"]["osm_id"] is None, d)
 result = {"osm_type": "node", "osm_id": "1", "comment": "位置とタグを確認", "match_confirmed": True}
-check("submission: no missing OSM element", moderate("complete", 4, **dict(result, osm_id="2"))[0] == 422)
-check("submission: OSM outage is retryable", moderate("complete", 4, **dict(result, osm_id="3"))[0] == 502)
-s, d = moderate("complete", 4, **result, changeset_id="10")
-check("submission: verified result saved", s == 200 and d["submission"]["osm_id"] == "1"
+check("quest report: admin cannot manually complete a published candidate",
+      moderate("complete", 4, **result)[0] == 409)
+check("quest report: mapper joins", call(B, "POST", f"/requests/{published}/join", {}, csrfB)[0] == 200)
+
+def report_quest(changesets):
+    return call(B, "POST", f"/requests/{published}/report",
+                {"changeset_ids": changesets}, csrfB)
+
+def current_review(action, opener=A, csrf=csrfA, changeset=10, osm_id="1"):
+    detail = call(anon, "GET", f"/requests/{published}")[1]
+    assignment = detail["assignments"][0]
+    return call(opener, "POST", f"/requests/{published}/review", {
+        "assignment_id": assignment["id"], "action": action,
+        "report_version": assignment["report_version"],
+        "links": [{"submission_id": sid, "changeset_id": changeset, "osm_type": "node", "osm_id": osm_id}],
+    }, csrf)
+
+check("quest report: changeset required", report_quest([])[0] == 400)
+check("quest report: mapper reports only changeset IDs", report_quest([9])[0] == 200)
+check("quest report: non-admin cannot approve", current_review("approve", B, csrfB)[0] == 403)
+check("quest report: cannot link an unreported changeset", current_review("approve")[0] == 400)
+check("quest report: cannot link a deleted object", current_review("approve", changeset=9, osm_id="2")[0] == 422)
+check("quest report: admin can reject for resubmission", current_review("request_changes", C, csrfC)[0] == 200)
+check("quest report: mapper can resubmit", report_quest([10])[0] == 200)
+check("quest report: cannot link an unrelated object", current_review("approve", osm_id="2")[0] == 422)
+s, d = call(A, "GET", admin_path)
+check("quest report: external ID available to admin", d["quest_candidates"][0]["external_id"] == "test-1", d)
+check("quest report: admin approves selected OSM link", current_review("approve", C, csrfC)[0] == 200)
+s, d = call(B, "GET", owner_path, raw_headers=app)
+check("quest report: approval saves the administrator's link", s == 200 and d["submission"]["osm_id"] == "1"
       and d["submission"]["changeset_id"] == "10", d)
+check("quest report: owner uses normal request completion",
+      call(A, "POST", f"/requests/{published}/complete", {}, csrfA)[0] == 200)
 s, d = call(B, "GET", "/submissions", raw_headers=app)
 check("submission: applicant can retrieve result", s == 200 and d["submissions"][0]["status"] == "completed"
       and d["submissions"][0]["osm_type"] == "node", d)
