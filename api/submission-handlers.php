@@ -330,6 +330,38 @@ function change_submission(PDO $db, int $userId, array $row, bool $admin): void
     out(['submission' => present_submission($result, $admin)]);
 }
 
+function nearby_submissions(PDO $db, array $row): array
+{
+    $lat = (float)$row['latitude'];
+    $lon = (float)$row['longitude'];
+    $radius = 300;
+    $metersPerDegree = 111195;
+    $longitudeScale = cos(deg2rad($lat)) * $metersPerDegree;
+    $latitudeDelta = $radius / $metersPerDegree;
+    $rows = submission_query($db, "SELECT distances.* FROM (
+        SELECT candidates.*,
+            dy * dy + CASE WHEN dx > 180 THEN 360 - dx ELSE dx END
+                    * CASE WHEN dx > 180 THEN 360 - dx ELSE dx END * ? * ? AS distance_squared
+        FROM (
+            SELECT id, name, status, osm_type, osm_id, latitude, longitude, tags, source_info, source_app,
+                (latitude - ?) * ? AS dy, ABS(longitude - ?) AS dx
+            FROM submissions
+            WHERE id <> ? AND status IN ('pending', 'returned', 'approved', 'completed')
+                AND latitude BETWEEN ? AND ?
+        ) candidates
+    ) distances
+    WHERE distance_squared <= CAST(? AS SIGNED)
+    ORDER BY distance_squared ASC, id ASC LIMIT 20",
+        [$longitudeScale, $longitudeScale, $lat, $metersPerDegree, $lon, $row['id'],
+            $lat - $latitudeDelta, $lat + $latitudeDelta, $radius * $radius])->fetchAll();
+    foreach ($rows as &$candidate) {
+        $candidate['distance_m'] = round(sqrt((float)$candidate['distance_squared']));
+        $candidate['tags'] = json_decode($candidate['tags'], true, 512, JSON_THROW_ON_ERROR);
+        unset($candidate['distance_squared'], $candidate['dx'], $candidate['dy']);
+    }
+    return $rows;
+}
+
 function route_submissions(PDO $db, array $config, string $method, string $route): void
 {
     header('Cache-Control: no-store');
@@ -410,11 +442,7 @@ function route_submissions(PDO $db, array $config, string $method, string $route
             $result = ['submission' => present_submission($row, $admin)];
             if ($admin) {
                 $result['history'] = submission_query($db, 'SELECT * FROM submission_events WHERE submission_id = ? ORDER BY id', [$id])->fetchAll();
-                $result['nearby'] = submission_query($db, "SELECT id, name, status, osm_type, osm_id FROM submissions
-                    WHERE id <> ? AND status IN ('pending', 'returned', 'approved', 'completed')
-                    AND latitude BETWEEN ? AND ? AND (ABS(longitude - ?) <= 0.002 OR ABS(longitude - ?) >= 359.998)
-                    ORDER BY id DESC LIMIT 20", [$id, $row['latitude'] - 0.002, $row['latitude'] + 0.002,
-                    $row['longitude'], $row['longitude']])->fetchAll();
+                $result['nearby'] = nearby_submissions($db, $row);
             }
             out($result);
         }

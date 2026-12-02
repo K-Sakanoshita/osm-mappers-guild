@@ -195,3 +195,11 @@ body.picking .map-wrap { position: fixed; inset: 0; z-index: 60; }
 .submission-review label > :is(input:not([type=checkbox]), select, textarea) { display: block; width: 100%; max-width: 36rem; font: inherit; }
 .submission-review button { margin: 3px; }
 .submission-review #submission-map { height: 290px; background: var(--border); }
+
+.submission-comparison { overflow-x: auto; margin-bottom: 16px; }
+.submission-comparison table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; }
+.submission-comparison th, .submission-comparison td { padding: 8px 10px; border: 1px solid var(--border); vertical-align: top; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.submission-comparison thead, .submission-comparison tbody tr:first-child { background: #edf5ed; }
+.submission-comparison tbody tr.comparison-highlight { background: #fff2cb; }
+.submission-review .comparison-pin { margin: 0; color: #fff; background: #254d83; border: 2px solid white; border-radius: 16px; min-width: 31px; min-height: 31px; padding: 2px 6px; font: bold 13px system-ui, sans-serif; cursor: pointer; }
+.submission-review .comparison-pin-current { background: var(--primary-dark); }

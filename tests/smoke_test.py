@@ -625,5 +625,24 @@ check("quest: published location and tags only", s == 200 and d["request"]["titl
       and d["request"]["description"].count("タグ候補") == 2 and "非公開の現地確認" not in d["request"]["description"], d)
 check("quest: retry does not create another request", call(A, "POST", quest_path, quest, csrfA)[0] == 409)
 
+# --- 管理者の近隣比較
+_, d = intake(external_id="compare-center", latitude="0", longitude="179.9999")
+center_id = d["submission_id"]
+_, d = intake(external_id="compare-date-line", latitude="0", longitude="-179.9999")
+date_line_id = d["submission_id"]
+_, d = intake(external_id="compare-near", latitude="0.001", longitude="179.9999")
+near_id = d["submission_id"]
+intake(external_id="compare-outside", latitude="0.0026", longitude="179.9975")
+s, d = call(A, "GET", f"/admin/submissions/{center_id}")
+check("comparison: nearest first across the date line and outside circle excluded",
+      s == 200 and [row["id"] for row in d["nearby"]] == [date_line_id, near_id], d)
+if s == 200 and d["nearby"]:
+    candidate = d["nearby"][0]
+    check("comparison: tags, source and approximate distance present",
+          candidate["tags"] == {"amenity": "cafe"} and candidate["source_info"] == facility["source_info"]
+          and candidate["distance_m"] == 22 and "external_id" not in candidate, candidate)
+check("comparison: unavailable to non-admin",
+      call(B, "GET", f"/admin/submissions/{center_id}")[0] == 403)
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

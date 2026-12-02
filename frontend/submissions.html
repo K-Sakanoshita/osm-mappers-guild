@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>施設申請の審査 | OSMマッパーズギルド</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
-<link rel="stylesheet" href="./style.css?v=20261202-1">
+<link rel="stylesheet" href="./style.css?v=20261202-3">
 <script defer src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script defer src="./config.js"></script>
-<script defer src="./submissions.js?v=20261202-2"></script>
+<script defer src="./submissions.js?v=20261202-3"></script>
 </head>
 <body>
 <header class="app-header">
@@ -51,12 +51,23 @@
     <h2 id="record-title"></h2>
     <p id="record-meta"></p>
     <p><a id="linked-request" hidden></a> <a id="linked-osm" target="_blank" rel="noopener" hidden></a></p>
-    <div id="submission-map" aria-label="OpenStreetMapの申請位置"></div>
+    <h3>近くの申請と比較</h3>
+    <p>保存済みの位置から約300 m以内の申請を、近い順に最大20件表示します。</p>
+    <div id="submission-map" aria-label="OpenStreetMap上の比較対象の位置"></div>
+    <p id="comparison-map-note" role="status"></p>
     <p><a id="osm-point" target="_blank" rel="noopener">OpenStreetMapで位置を開く</a> ·
        <a id="osm-nearby" target="_blank" rel="noopener">周囲のOSM地物を確認</a> ·
        <a id="osm-edit" target="_blank" rel="noopener">iDで編集</a></p>
-    <h3>近くの申請</h3>
-    <ul id="nearby"></ul>
+    <p id="comparison-empty" hidden>近くに比較候補の申請はありません。</p>
+    <div class="submission-comparison" tabindex="0" role="region" aria-label="申請の比較表">
+      <table>
+        <thead><tr>
+          <th scope="col">申請・施設名</th><th scope="col">距離・位置</th><th scope="col">タグ候補</th>
+          <th scope="col">情報源・確認情報</th><th scope="col">状態・OSM ID</th>
+        </tr></thead>
+        <tbody id="comparison-rows"></tbody>
+      </table>
+    </div>
     <form id="review-form">
       <fieldset id="facility">
         <legend>施設情報</legend>

@@ -17,7 +17,7 @@ let listRevision = 0;
 let detailRevision = 0;
 let saving = false;
 let map;
-let marker;
+const comparisonMarkers = [];
 const selection = new Map();
 let publishingQuest = false;
 
@@ -169,17 +169,97 @@ function showPoint() {
   $('osm-point').href = `${osm}/?mlat=${lat}&mlon=${lon}${view}`;
   $('osm-nearby').href = `${osm}/query?lat=${lat}&lon=${lon}${view}`;
   $('osm-edit').href = `${osm}/edit?editor=id${view}`;
-  if (!window.maplibregl) return;
-  const center = [lon, Math.max(-85, Math.min(85, lat))];
-  if (!map) {
-    map = new maplibregl.Map({ container: 'submission-map', style: './tiles/osmfj_poi.json', center, zoom: 17 });
-    map.addControl(new maplibregl.NavigationControl());
-    marker = new maplibregl.Marker();
-  }
-  if (Math.abs(lat) <= 85) marker.setLngLat([lon, lat]).addTo(map);
-  else marker.remove();
-  map.jumpTo({ center, zoom: 17 });
 }
+
+function comparisonTable(records) {
+  const rows = $('comparison-rows');
+  rows.replaceChildren();
+  for (const [index, record] of records.entries()) {
+    const row = rows.insertRow();
+    row.id = 'comparison-' + record.id;
+    const heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.tabIndex = -1;
+    row.append(heading);
+    heading.textContent = `${index ? index : '対象'} · #${record.id} ${record.name}`;
+    if (index) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-small';
+      button.textContent = '申請を開く';
+      button.addEventListener('click', () => showRecord(record.id, true).catch(error => notice(error.message)));
+      heading.append(document.createElement('br'), button);
+    }
+    const location = `${Number(record.latitude).toFixed(6)}, ${Number(record.longitude).toFixed(6)}`;
+    row.insertCell().textContent = index ? `約 ${record.distance_m} m\n${location}` : location;
+    row.insertCell().textContent = Object.entries(record.tags).map(([key, value]) => `${key}=${value}`).join('\n');
+    row.insertCell().textContent = `${record.source_app}\n${record.source_info}`;
+    const status = row.insertCell();
+    status.textContent = labels[record.status];
+    if (record.osm_id) {
+      const link = document.createElement('a');
+      link.href = `https://www.openstreetmap.org/${record.osm_type}/${record.osm_id}`;
+      link.textContent = `${record.osm_type}/${record.osm_id}`;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      status.append(document.createElement('br'), link);
+    }
+  }
+}
+
+function showComparisonMap(records) {
+  const note = $('comparison-map-note');
+  if (!window.maplibregl) {
+    note.textContent = '地図を読み込めませんでした。位置は比較表で確認できます。';
+    return;
+  }
+  const origin = Number(records[0].longitude);
+  const positions = new Map();
+  for (const [index, record] of records.entries()) {
+    const lat = Number(record.latitude);
+    if (Math.abs(lat) > 85) continue;
+    const lon = origin + ((Number(record.longitude) - origin + 540) % 360 - 180);
+    const key = `${lon.toFixed(6)},${lat.toFixed(6)}`;
+    if (!positions.has(key)) positions.set(key, { coordinates: [lon, lat], records: [] });
+    positions.get(key).records.push({ record, index });
+  }
+
+  for (const marker of comparisonMarkers.splice(0)) marker.remove();
+  const plotted = [...positions.values()];
+  const mapElement = $('submission-map');
+  mapElement.hidden = !plotted.length;
+  note.textContent = plotted.reduce((count, point) => count + point.records.length, 0) < records.length
+    ? '地図の表示範囲外の位置は比較表で確認できます。' : '';
+  if (!plotted.length) return;
+  if (!map) {
+    map = new maplibregl.Map({ container: 'submission-map', style: './tiles/osmfj_poi.json',
+      center: plotted[0].coordinates, zoom: 17 });
+    map.addControl(new maplibregl.NavigationControl());
+  }
+  map.resize();
+  const bounds = new maplibregl.LngLatBounds();
+  for (const point of plotted) {
+    const pin = document.createElement('button');
+    pin.type = 'button';
+    pin.className = 'comparison-pin';
+    pin.classList.toggle('comparison-pin-current', point.records.some(({ index }) => index === 0));
+    const numbers = point.records.map(({ index }) => index || '対象');
+    pin.textContent = numbers.length > 3 ? `${numbers[0]} +${numbers.length - 1}` : numbers.join('・');
+    pin.setAttribute('aria-label', point.records.map(({ record }) => record.name).join('、') + 'を比較表で確認');
+    pin.addEventListener('click', () => {
+      const rows = point.records.map(({ record }) => $('comparison-' + record.id));
+      document.querySelectorAll('.comparison-highlight').forEach(row => row.classList.remove('comparison-highlight'));
+      for (const row of rows) row.classList.add('comparison-highlight');
+      rows[0].querySelector('th').focus({ preventScroll: true });
+      rows[0].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    comparisonMarkers.push(new maplibregl.Marker({ element: pin }).setLngLat(point.coordinates).addTo(map));
+    bounds.extend(point.coordinates);
+  }
+  if (plotted.length === 1) map.jumpTo({ center: plotted[0].coordinates, zoom: 17 });
+  else map.fitBounds(bounds, { padding: 40, maxZoom: 18, duration: 0 });
+}
+
 
 function showResultLink() {
   const id = fields.osm_id.value;
@@ -214,11 +294,15 @@ async function showRecord(id, scroll = false) {
   $('return-submission').hidden = row.user_id == null;
   $('resolution').hidden = !['pending', 'approved'].includes(row.status);
   $('result-fields').open = row.status === 'approved';
-  for (const target of ['nearby', 'history']) $(target).replaceChildren();
-  for (const candidate of data.nearby) {
-    appendItem($('nearby'), `#${candidate.id} ${candidate.name}（${labels[candidate.status]}）`, candidate.id);
+  const comparison = [row, ...data.nearby];
+  $('comparison-empty').hidden = comparison.length > 1;
+  comparisonTable(comparison);
+  try {
+    showComparisonMap(comparison);
+  } catch {
+    $('comparison-map-note').textContent = '地図を表示できませんでした。位置は比較表で確認できます。';
   }
-  if (!data.nearby.length) appendItem($('nearby'), '周囲に照合候補の申請はありません');
+  $('history').replaceChildren();
   for (const event of data.history) {
     appendItem($('history'), `${event.created_at} · ${actions[event.action]} · アカウント #${event.actor_user_id}${event.comment ? ' · ' + event.comment : ''}`);
   }
