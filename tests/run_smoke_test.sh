@@ -17,7 +17,7 @@ cp api/index.php api/submission-handlers.php "$test_dir/www/api/"
 # Replace only the upstream transport in the temporary API copy. The tests
 # exercise the result validation and transitions without depending on OSM.
 sed -i 's/\[\$code, \$data\] = http_get_json("https:\/\/api.openstreetmap.org\/api\/0.6\/\$type\/\$id.json");/[$code, $data] = match ($id) { 1 => [200, ["elements" => [["type" => $type, "id" => $id]]]], 2 => [410, []], default => [503, []] };/' "$test_dir/www/api/submission-handlers.php"
-if ! rg -q 'match \(\$id\)' "$test_dir/www/api/submission-handlers.php"; then
+if ! grep -Fq 'match ($id)' "$test_dir/www/api/submission-handlers.php"; then
     echo "OSM transport fixture could not be installed" >&2
     exit 1
 fi
