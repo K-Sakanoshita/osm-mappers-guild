@@ -26,7 +26,9 @@ jobs:
       - name: Validate syntax
         run: |
           php -l api/index.php
+          php -l api/submission-handlers.php
           node --check frontend/app.js
+          node --check frontend/submissions.js
           node tests/social_ui_test.cjs
           node tests/social_draft_test.cjs
           node tests/mypage_test.cjs

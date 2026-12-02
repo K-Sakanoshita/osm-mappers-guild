@@ -21,6 +21,16 @@ return [
         'https://example.github.io',
     ],
 
+    // 施設申請を受け付けるアプリと、OAuth後に戻る固定URL。
+    'submission_apps' => [
+        'machi-scrapbook' => [
+            'origin' => 'https://machi-scrapbook.openacrossbase.net',
+            'return_url' => 'https://machi-scrapbook.openacrossbase.net/',
+        ],
+    ],
+    // 管理者のOSM数値ユーザーIDを整数で指定。内部ユーザーIDではありません。
+    'submission_admin_osm_ids' => [],
+
     // このAPIの公開URL（末尾スラッシュなし）。OAuthのリダイレクトURI生成に使う。
     // 別ドメインへのAPI直接アクセスではサードパーティCookie制限を受け得ます。
     // 本番Cloudflare Worker利用時: 'https://guild-api.openacrossbase.net/api'

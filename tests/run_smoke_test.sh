@@ -13,7 +13,14 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$test_dir/www/api" "$test_dir/sessions"
-cp api/index.php "$test_dir/www/api/"
+cp api/index.php api/submission-handlers.php "$test_dir/www/api/"
+# Replace only the upstream transport in the temporary API copy. The tests
+# exercise the result validation and transitions without depending on OSM.
+sed -i 's/\[\$code, \$data\] = http_get_json("https:\/\/api.openstreetmap.org\/api\/0.6\/\$type\/\$id.json");/[$code, $data] = match ($id) { 1 => [200, ["elements" => [["type" => $type, "id" => $id]]]], 2 => [410, []], default => [503, []] };/' "$test_dir/www/api/submission-handlers.php"
+if ! rg -q 'match \(\$id\)' "$test_dir/www/api/submission-handlers.php"; then
+    echo "OSM transport fixture could not be installed" >&2
+    exit 1
+fi
 cat > "$test_dir/www/api/config.php" <<'PHP'
 <?php
 return [
@@ -23,6 +30,14 @@ return [
     'db_user' => '',
     'db_pass' => '',
     'cookie_samesite' => 'Lax',
+    'osm_client_id' => 'test-client',
+    'submission_admin_osm_ids' => [1001, 3003],
+    'submission_apps' => [
+        'machi-scrapbook' => [
+            'origin' => 'https://machi-scrapbook.openacrossbase.net',
+            'return_url' => 'https://machi-scrapbook.openacrossbase.net/',
+        ],
+    ],
 ];
 PHP
 

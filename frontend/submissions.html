@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>施設申請の審査 | OSMマッパーズギルド</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
+<link rel="stylesheet" href="./style.css?v=20261202-1">
+<script defer src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
+<script defer src="./config.js"></script>
+<script defer src="./submissions.js"></script>
+</head>
+<body>
+<header class="app-header">
+  <div class="brand"><h1>施設申請の審査</h1></div>
+  <a href="./">ギルドへ戻る</a>
+</header>
+<main class="submission-review">
+  <p id="message" role="status" aria-live="polite"></p>
+  <section id="queue" hidden>
+    <label>状態
+      <select id="status">
+        <option value="pending">審査待ち</option>
+        <option value="approved">マッピング待ち</option>
+        <option value="returned">差戻し</option>
+        <option value="rejected">却下</option>
+        <option value="completed">完了</option>
+        <option value="cancelled">取消</option>
+        <option value="">すべて</option>
+      </select>
+    </label>
+    <ul id="items"></ul>
+    <button id="more" class="btn" type="button" hidden>さらに読み込む</button>
+  </section>
+  <section id="record" hidden>
+    <h2 id="record-title"></h2>
+    <p id="record-meta"></p>
+    <p><a id="linked-request" hidden></a> <a id="linked-osm" target="_blank" rel="noopener" hidden></a></p>
+    <div id="submission-map" aria-label="OpenStreetMapの申請位置"></div>
+    <p><a id="osm-point" target="_blank" rel="noopener">OpenStreetMapで位置を開く</a> ·
+       <a id="osm-nearby" target="_blank" rel="noopener">周囲のOSM地物を確認</a> ·
+       <a id="osm-edit" target="_blank" rel="noopener">iDで編集</a></p>
+    <h3>近くの申請</h3>
+    <ul id="nearby"></ul>
+    <form id="review-form">
+      <fieldset id="facility">
+        <legend>施設情報</legend>
+        <label>施設名 <input name="name" maxlength="120" required></label>
+        <label>緯度 <input name="latitude" type="number" min="-90" max="90" step="any" required></label>
+        <label>経度 <input name="longitude" type="number" min="-180" max="180" step="any" required></label>
+        <label>タグ候補（JSON） <textarea name="tags" rows="4" required></textarea></label>
+        <label>情報源・確認情報（非公開） <textarea name="source_info" maxlength="2000" rows="4" required></textarea></label>
+      </fieldset>
+      <fieldset id="resolution">
+        <legend>審査</legend>
+        <p>情報源の利用許諾と現地確認、既存地物との重複を確認してください。承認すると施設名、位置、タグ候補が依頼として公開されます。</p>
+        <label>審査コメント（申請者にも表示） <textarea name="comment" maxlength="2000" rows="3"></textarea></label>
+        <div id="review-actions">
+          <button class="btn" name="action" value="edit">施設情報を保存</button>
+          <button class="btn btn-primary" name="action" value="approve">承認して依頼を公開</button>
+          <button class="btn" name="action" value="return">差戻し</button>
+          <button class="btn btn-danger" name="action" value="reject">却下</button>
+        </div>
+        <details id="result-fields">
+          <summary>確認したOSM地物を記録</summary>
+          <p>申請施設と同じ地物であることを、OSM上の位置とタグから照合してください。</p>
+          <label>OSM型
+            <select name="osm_type"><option>node</option><option>way</option><option>relation</option></select>
+          </label>
+          <label>OSM ID <input name="osm_id" inputmode="numeric" pattern="[1-9][0-9]*"></label>
+          <label>Changeset ID（任意） <input name="changeset_id" inputmode="numeric" pattern="[1-9][0-9]*"></label>
+          <p><a id="osm-result" target="_blank" rel="noopener" hidden>指定したOSM地物を開く</a></p>
+          <label><input name="match_confirmed" type="checkbox"> OSM地物が対象施設と一致することを確認した</label>
+          <button class="btn btn-primary" name="action" value="complete">確認結果を記録して申請を完了</button>
+        </details>
+      </fieldset>
+    </form>
+    <h3>審査履歴</h3>
+    <ol id="history"></ol>
+  </section>
+</main>
+</body>
+</html>

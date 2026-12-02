@@ -1,0 +1,76 @@
+# 外部アプリからの施設登録申請
+
+ギルドで新規施設の申請を受け付け、非公開で審査します。公開に同意した施設名・位置・タグ候補は、管理者が承認すると通常のマッピング依頼に掲載されます。依頼者として掲載されるのは承認した管理者です。施設の情報源・確認情報、申請者のアカウント、外部識別子、審査コメントは申請 API の認可された利用者に限って表示されます。
+
+外部アプリは端末内保存と申請送信を別の操作にし、送信前に公開項目と扱いを表示してください。個人的なメモ、評価、冊子情報、認証情報は送信しないでください。
+
+## 外部アプリの認証
+
+本番 API の URL は `https://guild-api.openacrossbase.net/api` です。ブラウザから `fetch` の `credentials: 'include'` を指定します。ログインはブラウザを `/auth/login?return_app=machi-scrapbook` に遷移させ、OSM OAuth の完了後に登録済みの固定 URL へ戻します。OAuth の scope は `read_prefs` です。
+
+`GET /me` の `user` でログインを確認し、変更リクエストに `X-CSRF-Token` として同じ応答の `csrf_token` を送ります。初回の許可オリジンは `https://machi-scrapbook.openacrossbase.net` です。外部アプリからアクセスできるのは `/me` と自アプリの本人向け申請 API です。ブラウザの動作確認には、[同一サイト認証の設定](SAME_SITE_AUTH.md)も参照してください。
+
+## API
+
+すべてのパスは API URL からの相対パスです。変更リクエストの本文は `Content-Type: application/json` を指定します。
+
+| メソッド | パス | 応答 |
+| --- | --- | --- |
+| POST | `/submissions` | 初回は 201。再送は 200。どちらも `{submission}` |
+| GET | `/submissions` | 200、`{submissions, next_before}` |
+| GET | `/submissions/{id}` | 200、`{submission}` |
+| PATCH | `/submissions/{id}` | 200、`{submission}`。再提出・取消 |
+| GET | `/admin/submissions` | 200、`{submissions, next_before}` |
+| GET | `/admin/submissions/{id}` | 200、`{submission, history, nearby}` |
+| PATCH | `/admin/submissions/{id}` | 200、`{submission}`。施設情報の修正・審査・結果記録 |
+
+一覧は ID の降順で最大50件です。`next_before` が数値のときは次の取得で `?before=その値` を指定できます。`status` で状態を絞り込めます。申請は次の形式で作成します。
+
+```json
+{
+  "source_app": "machi-scrapbook",
+  "external_id": "22ed63ef-8e37-47f1-895f-1dade30f2cda",
+  "latitude": 34.7,
+  "longitude": 135.5,
+  "name": "施設名",
+  "tags": {"amenity": "cafe"},
+  "source_info": "現地で名称と営業を確認",
+  "publish_consent": true
+}
+```
+
+`external_id` はアプリが保持する1〜128文字の識別子です。使用可能な文字は英数字と `_.:-` です。アプリ・ログイン利用者・外部識別子の組を再送に使うと、現在の申請を返します。施設名は最大120文字、確認情報は最大2,000文字です。緯度経度は有限の JSON 数値、タグは施設種別を含む1〜12組の文字列です。
+
+`submission` は作成時の施設データ、`id`、`status`、`request_id`、`osm_type`、`osm_id`、`changeset_id`、`review_comment`、`version`、`created_at`、`updated_at` を返します。`publish_consent` は作成時にのみ送ります。確定前の依頼 ID・OSM 結果は `null` です。OSM ID と Changeset ID は桁落ちを避けるため応答で十進文字列として返します。
+
+| 状態 | 意味 |
+| --- | --- |
+| `pending` | 審査待ち |
+| `returned` | 差戻し。申請者が修正して再提出可能 |
+| `rejected` | 却下 |
+| `approved` | 承認済み。依頼公開後、OSM 地物の確認待ち |
+| `completed` | 対象施設の OSM 型と ID を確認済み |
+| `cancelled` | 申請者による取消 |
+
+PATCH は現在の `version` と `action` を送ります。申請者の `resubmit` は `returned` が対象で、緯度、経度、施設名、タグ、情報源の全項目を再送します。`cancel` は `pending` と `returned` が対象です。管理者の `edit` と `approve` は `pending` が対象で、施設の全項目を送ります。`return` と `reject` は `pending` が対象で `comment` が必須です。
+
+管理者の `complete` は `pending` または `approved` が対象です。`osm_type`（`node`、`way`、`relation`）、正の `osm_id`、`match_confirmed: true`、照合内容の `comment` を送ります。新規編集時の `changeset_id` は任意です。サーバーは OSM API で地物の存在を確認し、審査者が位置・タグ・施設の対応を判断します。既存地物が見つかった場合は、依頼の公開前に確認結果を記録できます。
+
+入力エラーは 400、未ログインは 401、権限・オリジン・CSRF エラーは 403、本人から見えない ID は 404、古いバージョンや状態競合は 409、OSM 地物の不存在は 422、OSM 照会障害は 502 です。新規申請と再提出の合計は利用者ごとに直近1時間あたり20件で、超過時は 429 と `Retry-After` を返します。POST の再送は同じ外部識別子を使ってください。PATCH の応答を受け取れなかった場合は GET で最新状態とバージョンを確認します。
+
+## 審査と通常依頼
+
+ギルドのアカウントメニューから「施設申請の審査」を開きます。実 OSM データの地図、周囲の地物、近隣申請候補を照らし合わせ、名称・タグ・情報源を確認します。近隣申請は照合の候補です。情報源の利用許諾と現地情報を確認し、必要な編集は iD 等で手動で行います。
+
+承認した管理者が通常依頼の依頼者になります。確認・完了には既存の依頼者権限を適用します。申請の完了は別操作です。管理者が自分でマッピングした場合も OSM 地物を確認して申請結果を記録できます。通常依頼で自分の成果を承認する権限は追加されません。申請の点は正確な座標で保持し、通常依頼には周囲の矩形を設定します。既存地図の対応範囲を超える緯度では、依頼本文の OSM 位置リンクを利用します。
+
+## 配置と確認
+
+1. DB をバックアップし、既存環境では `db/migrations/004_submissions.mysql.sql` を適用します。SQLite は同名の `.sqlite.sql` を使用します。新規環境は更新済みのスキーマから初期化できます。本番 MySQL で `SHOW COLUMNS FROM requests LIKE 'registration_closed'` が結果を返さない場合は、API 配置前に `db/migrations/005_registration_closed.mysql.sql` も適用します。これは既存の参加受付締め切り機能に必要な列です。
+2. さくら側に `api/submission-handlers.php`、`api/index.php`、`api/.htaccess` を配置し、稼働中の非公開 `config.php` にサンプルの `submission_apps` を追加します。`submission_admin_osm_ids` には運用者の OSM 数値 ID を整数で設定します。ギルドの `frontend_origins`、Worker の API URL、OSM OAuth の登録と Cookie 設定は同一サイト構成を使用します。
+3. API を確認してからギルドのフロントエンドを公開します。外部アプリの画面実装と公開は外部アプリ側で行います。
+4. 外部アプリの実ブラウザから OAuth の往復、Cookie、CORS プリフライト、CSRF、同意付き送信を確認します。管理者が申請を承認し、通常依頼の参加・報告を確認して、実 OSM 地物の ID を登録します。外部アプリの本人セッションで結果を確認します。
+
+ローカルで審査画面を開く場合は、実際に開くオリジン（例 `http://127.0.0.1:8080`）を `frontend_origins` に登録します。
+
+ローカルの API スモークテストは `bash tests/run_smoke_test.sh` です。OSM の応答をテスト用に差し替え、非公開審査、再送、依頼化、OSM 地物の存在確認・障害時の扱い、結果取得を確認します。実アカウントでの OAuth 往復と、外部アプリの実ブラウザから本番 API に接続する確認は公開環境で実施する項目です。

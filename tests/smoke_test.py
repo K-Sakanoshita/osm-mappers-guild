@@ -490,5 +490,95 @@ check("withdrawn: report -> 409", s == 409, str(s))
 s, d = call(A, "POST", f"/requests/{req2_id}/complete", {}, csrfA)
 check("withdrawn: complete -> 409", s == 409, str(s))
 
+# --- 外部施設申請
+app = {"Origin": "https://machi-scrapbook.openacrossbase.net"}
+bad_origin = {"Origin": "https://untrusted.example"}
+facility = {"latitude": 34.7, "longitude": 135.5, "name": "申請テストの施設",
+            "tags": {"amenity": "cafe"}, "source_info": "非公開の現地確認"}
+payload = dict(facility, source_app="machi-scrapbook", external_id="test-1", publish_consent=True)
+
+def submit(overrides=None, token=csrfB, origin=app, opener=B):
+    return call(opener, "POST", "/submissions", dict(payload, **(overrides or {})), token, origin)
+
+check("submission: preflight", call(anon, "OPTIONS", "/submissions", raw_headers=app)[0] == 204)
+check("submission: login required", submit(opener=anon)[0] == 401)
+check("submission: csrf required", submit(token=None)[0] == 403)
+check("submission: external origin cannot use other APIs", call(B, "OPTIONS", "/requests", raw_headers=app)[0] == 403)
+check("submission: invalid origin", submit(origin=bad_origin)[0] == 403)
+check("submission: no arbitrary OAuth redirect", call(anon, "GET", "/auth/login?return_app=https://untrusted.example")[0] == 400)
+check("submission: no spoofed identity", submit({"user_id": 1})[0] == 400)
+check("submission: consent required", submit({"publish_consent": False})[0] == 400)
+check("submission: invalid coordinates", submit({"latitude": 91})[0] == 400)
+
+s, d = submit()
+check("submission: create", s == 201 and d["submission"]["status"] == "pending", d)
+sid = d["submission"]["id"]
+owner_path = f"/submissions/{sid}"
+admin_path = f"/admin/submissions/{sid}"
+s, d = submit({"name": "再送時の変更は無視"})
+check("submission: retry preserves submitted data", s == 200 and d["submission"]["id"] == sid
+      and d["submission"]["name"] == facility["name"], d)
+check("submission: other user receives 404", call(C, "GET", owner_path, raw_headers=app)[0] == 404)
+check("submission: denied origin cannot read", call(B, "GET", owner_path, raw_headers=bad_origin)[0] == 403)
+check("submission: non-admin forbidden", call(B, "GET", admin_path)[0] == 403)
+check("submission: admin access denied from app", call(A, "GET", admin_path, raw_headers=app)[0] == 403)
+s, d = call(anon, "GET", "/requests")
+check("submission: pending record absent from public requests", facility["name"] not in str(d)
+      and facility["source_info"] not in str(d), d)
+
+def moderate(action, version, **values):
+    return call(A, "PATCH", admin_path, dict(values, action=action, version=version), csrfA)
+
+s, d = moderate("return", 1, comment="情報源を再確認してください")
+check("submission: return", s == 200 and d["submission"]["status"] == "returned", d)
+s, d = call(B, "PATCH", owner_path, dict(facility, action="resubmit", version=2), csrfB, app)
+check("submission: resubmit", s == 200 and d["submission"]["status"] == "pending", d)
+s, d = moderate("approve", 3, **facility)
+check("submission: approve", s == 200 and d["submission"]["status"] == "approved", d)
+published = d["submission"]["request_id"]
+check("submission: second approval fails", moderate("approve", 3, **facility)[0] == 409)
+s, d = call(anon, "GET", f"/requests/{published}")
+check("submission: approval creates ordinary located request", s == 200 and d["request"]["title"] == facility["name"]
+      and d["request"]["area"]["type"] == "Polygon"
+      and "非公開の現地確認" not in str(d) and "test-1" not in str(d), d)
+check("submission: other admin cannot complete the owner's request",
+      call(C, "POST", f"/requests/{published}/complete", {}, csrfC)[0] == 403)
+check("submission: owner uses normal request completion",
+      call(A, "POST", f"/requests/{published}/complete", {}, csrfA)[0] == 200)
+s, d = call(B, "GET", owner_path, raw_headers=app)
+check("submission: request completion does not set OSM result", d["submission"]["status"] == "approved"
+      and d["submission"]["osm_id"] is None, d)
+result = {"osm_type": "node", "osm_id": "1", "comment": "位置とタグを確認", "match_confirmed": True}
+check("submission: no missing OSM element", moderate("complete", 4, **dict(result, osm_id="2"))[0] == 422)
+check("submission: OSM outage is retryable", moderate("complete", 4, **dict(result, osm_id="3"))[0] == 502)
+s, d = moderate("complete", 4, **result, changeset_id="10")
+check("submission: verified result saved", s == 200 and d["submission"]["osm_id"] == "1"
+      and d["submission"]["changeset_id"] == "10", d)
+s, d = call(B, "GET", "/submissions", raw_headers=app)
+check("submission: applicant can retrieve result", s == 200 and d["submissions"][0]["status"] == "completed"
+      and d["submissions"][0]["osm_type"] == "node", d)
+s, d = call(A, "GET", admin_path)
+check("submission: audit history", [event["action"] for event in d["history"]]
+      == ["submit", "return", "resubmit", "approve", "complete"], d)
+
+for key, action, expected in [("existing", "complete", "completed"), ("reject", "reject", "rejected"),
+                               ("cancel", "cancel", "cancelled")]:
+    s, d = submit({"external_id": key})
+    check(f"submission: nearby facility with unique ID ({key})", s == 201, d)
+    new_id = d["submission"]["id"]
+    if action == "cancel":
+        s, d = call(B, "PATCH", f"/submissions/{new_id}", {"action": action, "version": 1}, csrfB, app)
+    else:
+        patch = dict(result, osm_type="way") if action == "complete" else {"comment": "登録条件を満たしません"}
+        s, d = call(A, "PATCH", f"/admin/submissions/{new_id}", dict(patch, action=action, version=1), csrfA)
+    check(f"submission: {action} before publishing", s == 200 and d["submission"]["status"] == expected
+          and d["submission"]["request_id"] is None, d)
+
+for attempt in range(15):
+    s, d = submit({"external_id": f"rate-{attempt}"})
+    check(f"submission: rate limit setup {attempt}", s == 201, d)
+check("submission: rate limit", submit({"external_id": "over-limit"})[0] == 429)
+check("submission: replay still succeeds at rate limit", submit()[0] == 200)
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

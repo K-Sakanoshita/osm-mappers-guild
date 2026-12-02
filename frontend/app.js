@@ -89,8 +89,10 @@ const map = new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl(), 'top-right');
 const rangePickClicks = new WeakSet();
+let mapReady = false;
 
 map.on('load', () => {
+  mapReady = true;
   map.addSource('pick', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({
     id: 'pick-fill', type: 'fill', source: 'pick',
@@ -851,6 +853,11 @@ async function loadMe() {
     const data = await api('/me');
     state.me = data.user;
     state.csrf = data.csrf_token;
+    const submissions = $('btn-submissions');
+    if (submissions) {
+      submissions.hidden = !data.submission_admin;
+      submissions.onclick = () => { location.href = './submissions.html'; };
+    }
     state.categories = data.categories || [];
     const catSel = $('filter-category');
     catSel.innerHTML = '<option value="">すべて</option>' +
@@ -920,6 +927,8 @@ async function logout() {
   try {
     await api('/auth/logout', { method: 'POST', body: {} });
     state.me = null;
+    const submissions = $('btn-submissions');
+    if (submissions) submissions.hidden = true;
     state.filterMode = 'all';
     renderAuth();
     closePanel();
@@ -955,4 +964,11 @@ $('filter-all').addEventListener('click', () => { state.filterMode = 'all'; load
 $('filter-mine').addEventListener('click', () => { state.filterMode = 'mine'; loadRequests(); });
 $('filter-joining').addEventListener('click', () => { state.filterMode = 'joining'; loadRequests(); });
 
-loadMe();
+loadMe().then(() => {
+  const search = window.location?.search;
+  if (!search) return;
+  const id = new URLSearchParams(search).get('request');
+  if (!id || !/^[1-9][0-9]*$/.test(id)) return;
+  if (mapReady) openDetail(id);
+  else map.once('load', () => openDetail(id));
+});

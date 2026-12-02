@@ -5,7 +5,7 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^(.*)$ index.php [QSA,L]
 
-# 設定ファイルへの直接アクセスを禁止
-<FilesMatch "^config\.php$">
+# 設定と内部モジュールへの直接アクセスを禁止
+<FilesMatch "^(config(?:\.sample)?|submission-handlers)\.php$">
   Require all denied
 </FilesMatch>

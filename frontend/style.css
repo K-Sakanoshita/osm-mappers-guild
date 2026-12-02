@@ -186,3 +186,12 @@ body.picking .map-wrap { position: fixed; inset: 0; z-index: 60; }
 
 .social-stat { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin: 8px 0; }
 .social-stat .btn { margin-left: 4px; }
+
+.submission-review { flex: 1; min-height: 0; overflow-y: auto; width: min(100%, 880px); margin: 0 auto; padding: 0 16px 32px; }
+.submission-review ul, .submission-review ol { padding-inline-start: 24px; }
+.submission-review li { margin-block: 6px; overflow-wrap: anywhere; }
+.submission-review fieldset { border: 1px solid var(--border); margin: 12px 0; min-width: 0; }
+.submission-review label { display: block; margin: 8px 0; }
+.submission-review label > :is(input:not([type=checkbox]), select, textarea) { display: block; width: 100%; max-width: 36rem; font: inherit; }
+.submission-review button { margin: 3px; }
+.submission-review #submission-map { height: 290px; background: var(--border); }

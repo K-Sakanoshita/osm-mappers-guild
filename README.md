@@ -39,6 +39,10 @@ GitHub PagesとさくらAPIを別サイトで直接接続すると、Cookie制�
 
 既存の Phase 2 DB は `db/migrations/003_unify_likes.mysql.sql` で依頼と成果のいいねを統合します。移行時はいいね操作を停止し、[配置手順](docs/DEPLOY.md)に従ってください。
 
+## 外部アプリからの施設申請
+
+施設登録の申請 API、審査画面、OSM 地物の確認と配置手順は[施設登録申請の連携ガイド](docs/SUBMISSIONS.md)を参照してください。
+
 ## はじめ方
 
 - ローカル開発: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)

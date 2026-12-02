@@ -20,18 +20,47 @@ if (!file_exists($configFile)) {
 }
 $config = require $configFile;
 
+require_once __DIR__ . '/submission-handlers.php';
+
 header('Content-Type: application/json; charset=utf-8');
+header('Vary: Origin');
 
 // CORS: 許可オリジンからの credentialed リクエストのみ通す
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-if ($origin !== '' && in_array($origin, $config['frontend_origins'] ?? [], true)) {
+$allowedOrigins = array_merge($config['frontend_origins'] ?? [], array_column($config['submission_apps'] ?? [], 'origin'));
+$externalOrigin = $origin !== '' && in_array($origin, $allowedOrigins, true)
+    && !in_array($origin, $config['frontend_origins'] ?? [], true);
+if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
     header('Access-Control-Allow-Origin: ' . $origin);
     header('Access-Control-Allow-Credentials: true');
-    header('Vary: Origin');
-    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+    if (!$externalOrigin && ($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
         header('Access-Control-Allow-Methods: GET, POST, PATCH, OPTIONS');
         header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token');
         header('Access-Control-Max-Age: 86400');
+        http_response_code(204);
+        exit;
+    }
+}
+
+$uriPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$script = $_SERVER['SCRIPT_NAME'] ?? '/index.php';
+if (str_starts_with($uriPath, $script)) {
+    $route = substr($uriPath, strlen($script));
+} else {
+    $base = rtrim(dirname($script), '/');
+    $route = str_starts_with($uriPath, $base) ? substr($uriPath, strlen($base)) : $uriPath;
+}
+$route = '/' . trim($route, '/');
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+if ($externalOrigin) {
+    $publicSubmissionRoute = preg_match('#^/submissions(?:/[1-9][0-9]*)?$#D', $route);
+    if (!$publicSubmissionRoute && !($route === '/me' && in_array($method, ['GET', 'OPTIONS'], true))) {
+        fail(403, 'このオリジンで利用できるAPIではありません');
+    }
+    if ($method === 'OPTIONS') {
+        header('Access-Control-Allow-Methods: GET, POST, PATCH, OPTIONS');
+        header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token');
         http_response_code(204);
         exit;
     }
@@ -229,6 +258,25 @@ function log_event(PDO $db, int $requestId, ?int $assignmentId, int $actorId, st
 }
 
 /** 参加状況から依頼ステータスを再計算する（completed と withdrawn は維持）。 */
+function create_mapping_request(
+    PDO $db,
+    int $ownerId,
+    string $title,
+    string $description,
+    string $category,
+    ?string $reward,
+    ?array $area
+): int {
+    $stmt = $db->prepare('INSERT INTO requests
+        (user_id, title, description, category, reward_text, area_geojson, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmt->execute([$ownerId, $title, $description, $category, $reward,
+        json_encode($area, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'open', now(), now()]);
+    $id = (int)$db->lastInsertId();
+    log_event($db, $id, null, $ownerId, 'create', null);
+    return $id;
+}
+
 function recompute_status(PDO $db, int $requestId): void
 {
     $stmt = $db->prepare('SELECT status FROM requests WHERE id = ?');
@@ -344,12 +392,16 @@ function http_post_form(string $url, array $params): array
     return [$code, is_array($data) ? $data : []];
 }
 
-function http_get_json(string $url, string $bearer): array
+function http_get_json(string $url, ?string $bearer = null): array
 {
+    $headers = ['Accept: application/json'];
+    if ($bearer !== null) {
+        $headers[] = 'Authorization: Bearer ' . $bearer;
+    }
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_HTTPHEADER => ['Accept: application/json', 'Authorization: Bearer ' . $bearer],
+        CURLOPT_HTTPHEADER => $headers,
         CURLOPT_TIMEOUT => 30,
     ]);
     $res = curl_exec($ch);
@@ -380,20 +432,12 @@ function upsert_user(PDO $db, int $osmId, string $displayName): array
 
 // ------------------------------------------------------------------- router
 
-$uriPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-$script = $_SERVER['SCRIPT_NAME'] ?? '/index.php';
-if (str_starts_with($uriPath, $script)) {
-    $route = substr($uriPath, strlen($script));
-} else {
-    $base = rtrim(dirname($script), '/');
-    $route = str_starts_with($uriPath, $base) ? substr($uriPath, strlen($base)) : $uriPath;
-}
-$route = '/' . trim($route, '/');
-$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-
 try {
     route($db, $config, $method, $route);
 } catch (Throwable $e) {
+    if ($db->inTransaction()) {
+        $db->rollBack();
+    }
     error_log('API error: ' . $e->getMessage());
     fail(500, 'サーバ内部でエラーが発生しました');
 }
@@ -404,7 +448,12 @@ function route(PDO $db, array $config, string $method, string $route): void
         out(['ok' => true]);
     }
 
+    if (preg_match('#^/(?:admin/)?submissions(?:/|$)#', $route)) {
+        route_submissions($db, $config, $method, $route);
+    }
+
     if ($route === '/me' && $method === 'GET') {
+        header('Cache-Control: no-store');
         $user = current_user($db);
         out([
             'user' => $user ? [
@@ -414,6 +463,7 @@ function route(PDO $db, array $config, string $method, string $route): void
             ] : null,
             'csrf_token' => $_SESSION['csrf'],
             'categories' => CATEGORIES,
+            'submission_admin' => $user ? is_submission_admin($config, $user) : false,
         ]);
     }
 
@@ -422,6 +472,11 @@ function route(PDO $db, array $config, string $method, string $route): void
         if (empty($config['osm_client_id'])) {
             fail(500, 'OSM OAuth が未設定です（osm_client_id）');
         }
+        $returnApp = $_GET['return_app'] ?? null;
+        if ($returnApp !== null && (!is_string($returnApp) || !isset($config['submission_apps'][$returnApp]['return_url']))) {
+            fail(400, 'OAuthの復帰先が不正です');
+        }
+        $_SESSION['oauth_return_app'] = $returnApp;
         $state = bin2hex(random_bytes(16));
         $_SESSION['oauth_state'] = $state;
         $redirectUri = public_api_url($config) . '/auth/callback';
@@ -439,10 +494,11 @@ function route(PDO $db, array $config, string $method, string $route): void
     if ($route === '/auth/callback' && $method === 'GET') {
         $code = $_GET['code'] ?? '';
         $state = $_GET['state'] ?? '';
-        if (!is_string($code) || $code === '' || !hash_equals($_SESSION['oauth_state'] ?? '', (string)$state)) {
+        if (!is_string($code) || $code === '' || !is_string($state) || empty($_SESSION['oauth_state']) || !hash_equals($_SESSION['oauth_state'], $state)) {
             fail(400, 'OAuthの状態が一致しません');
         }
-        unset($_SESSION['oauth_state']);
+        $returnApp = $_SESSION['oauth_return_app'] ?? null;
+        unset($_SESSION['oauth_state'], $_SESSION['oauth_return_app']);
         [$tcode, $token] = http_post_form('https://www.openstreetmap.org/oauth2/token', [
             'grant_type' => 'authorization_code',
             'code' => $code,
@@ -462,7 +518,7 @@ function route(PDO $db, array $config, string $method, string $route): void
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int)$user['id'];
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
-        header('Location: ' . rtrim($config['frontend_url'], '/') . '/');
+        header('Location: ' . ($config['submission_apps'][$returnApp]['return_url'] ?? (rtrim($config['frontend_url'], '/') . '/')));
         exit;
     }
 
@@ -612,14 +668,8 @@ function route(PDO $db, array $config, string $method, string $route): void
         if ($area !== null && !valid_rectangle($area)) {
             fail(400, '対象エリアは矩形（ポリゴン）で指定してください');
         }
-        $stmt = $db->prepare('INSERT INTO requests (user_id, title, description, category, reward_text, area_geojson, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        $stmt->execute([
-            $me['id'], trim($b['title']), $b['description'], $b['category'],
-            $reward !== null ? trim($reward) : null,
-            json_encode($area, JSON_UNESCAPED_UNICODE), 'open', now(), now(),
-        ]);
-        $id = (int)$db->lastInsertId();
-        log_event($db, $id, null, (int)$me['id'], 'create', null);
+        $id = create_mapping_request($db, (int)$me['id'], trim($b['title']), $b['description'], $b['category'],
+            $reward !== null ? trim($reward) : null, $area);
         out(['request' => present_request(fetch_request($db, $id))], 201);
     }
 
