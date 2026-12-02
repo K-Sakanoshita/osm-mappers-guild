@@ -6,7 +6,7 @@ const endpoint = '/admin/submissions';
 const labels = Object.fromEntries([...$('status').options].map(option => [option.value, option.text]));
 const actions = {
   submit: '申請', resubmit: '再提出', cancel: '取消', edit: '施設情報を修正',
-  approve: '承認・依頼を公開', return: '差戻し', reject: '却下', complete: 'OSM地物を確認',
+  quest: 'クエストに追加', approve: '承認・依頼を公開', return: '差戻し', reject: '却下', complete: 'OSM地物を確認',
 };
 const form = $('review-form');
 const fields = form.elements;
@@ -18,17 +18,23 @@ let detailRevision = 0;
 let saving = false;
 let map;
 let marker;
+const selection = new Map();
+let publishingQuest = false;
 
-async function api(path, body) {
+async function api(path, body, method = 'PATCH') {
   const options = { credentials: 'include' };
   if (body) {
-    options.method = 'PATCH';
+    options.method = method;
     options.headers = { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf };
     options.body = JSON.stringify(body);
   }
   const response = await fetch(base + path, options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status);
+  if (!response.ok) {
+    const error = new Error(data.error || 'HTTP ' + response.status);
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -49,7 +55,87 @@ function appendItem(list, text, id) {
     li.textContent = text;
   }
   list.append(li);
+  return li;
 }
+
+function renderSelection() {
+  const list = $('quest-selection');
+  list.replaceChildren();
+  for (const row of selection.values()) {
+    const li = appendItem(list, `#${row.id} ${row.name}`);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn btn-small';
+    remove.textContent = '選択解除';
+    remove.disabled = publishingQuest;
+    remove.addEventListener('click', () => {
+      selection.delete(row.id);
+      const checkbox = $('items').querySelector(`[data-submission-id="${row.id}"]`);
+      if (checkbox) checkbox.checked = false;
+      renderSelection();
+    });
+    li.append(remove);
+  }
+  $('publish-quest').disabled = publishingQuest || !selection.size;
+}
+
+function addQueueRow(row) {
+  const li = appendItem($('items'), `#${row.id} ${row.name}（${labels[row.status]}）`, row.id);
+  if (row.status !== 'pending') {
+    selection.delete(row.id);
+    return;
+  }
+  if (selection.has(row.id)) selection.set(row.id, row);
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.dataset.submissionId = row.id;
+  checkbox.setAttribute('aria-label', row.name + 'をクエストに含める');
+  checkbox.checked = selection.has(row.id);
+  checkbox.addEventListener('change', () => {
+    if (publishingQuest || (checkbox.checked && selection.size >= 50)) {
+      checkbox.checked = selection.has(row.id);
+      if (!publishingQuest) notice('1件のクエストにまとめられる申請は50件までです');
+      return;
+    }
+    if (checkbox.checked) {
+      selection.set(row.id, row);
+      $('quest-editor').open = true;
+    } else {
+      selection.delete(row.id);
+    }
+    renderSelection();
+  });
+  li.prepend(checkbox);
+}
+
+$('quest-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!selection.size || publishingQuest || saving) return;
+  if (!confirm(`選択した${selection.size}件の施設名・位置・タグ候補をクエストとして公開しますか？`)) return;
+  const formData = new FormData(event.currentTarget);
+  const body = Object.fromEntries(formData);
+  body.submissions = [...selection.values()].map(({ id, version }) => ({ id, version }));
+  publishingQuest = true;
+  renderSelection();
+  try {
+    const result = await api(endpoint + '/quest', body, 'POST');
+    selection.clear();
+    $('quest-form').reset();
+    $('published-quest').href = './?request=' + result.request_id;
+    $('published-quest').hidden = false;
+    notice(`クエスト #${result.request_id} を公開しました`);
+    await Promise.all([showList(), current ? showRecord(current.id) : null]);
+  } catch (error) {
+    notice(error.message);
+    if (error.status === 409) {
+      selection.clear();
+      await showList().catch(refreshError => notice(refreshError.message));
+    }
+  } finally {
+    publishingQuest = false;
+    renderSelection();
+  }
+});
 
 async function showList(more = false) {
   const revision = ++listRevision;
@@ -63,7 +149,8 @@ async function showList(more = false) {
     if (revision !== listRevision) return;
     nextBefore = data.next_before;
     $('more').hidden = !nextBefore;
-    for (const row of data.submissions) appendItem($('items'), `#${row.id} ${row.name}（${labels[row.status]}）`, row.id);
+    for (const row of data.submissions) addQueueRow(row);
+    renderSelection();
     if (!more && !data.submissions.length) appendItem($('items'), '該当する申請はありません');
   } catch (error) {
     if (revision !== listRevision) return;
@@ -124,6 +211,7 @@ async function showRecord(id, scroll = false) {
   fields.changeset_id.value = row.changeset_id || '';
   $('facility').disabled = row.status !== 'pending';
   $('review-actions').hidden = row.status !== 'pending';
+  $('return-submission').hidden = row.user_id == null;
   $('resolution').hidden = !['pending', 'approved'].includes(row.status);
   $('result-fields').open = row.status === 'approved';
   for (const target of ['nearby', 'history']) $(target).replaceChildren();
@@ -141,7 +229,7 @@ async function showRecord(id, scroll = false) {
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!current || saving || !event.submitter) return;
+  if (!current || saving || publishingQuest || !event.submitter) return;
   const { id, version } = current;
   const action = event.submitter.value;
   const body = { action, version };
@@ -172,6 +260,7 @@ form.addEventListener('submit', async event => {
   event.submitter.disabled = true;
   try {
     await api(endpoint + '/' + id, body);
+    selection.delete(id);
     notice(actions[action] + 'を記録しました');
     await Promise.all([showRecord(id), showList()]);
   } catch (error) {
@@ -199,6 +288,9 @@ $('more').addEventListener('click', () => showList(true).catch(error => notice(e
     return;
   }
   csrf = me.csrf_token;
+  const categories = $('quest-form').elements.category;
+  for (const category of me.categories) categories.add(new Option(category, category));
+  categories.value = '店舗・施設';
   $('queue').hidden = false;
   await showList();
 })().catch(error => notice(error.message));

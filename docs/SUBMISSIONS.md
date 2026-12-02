@@ -4,13 +4,40 @@
 
 外部アプリは端末内保存と申請送信を別の操作にし、送信前に公開項目と扱いを表示してください。個人的なメモ、評価、冊子情報、認証情報は送信しないでください。
 
-## 外部アプリの認証
+## ログイン不要の申請受付
+
+`GET https://guild-api.openacrossbase.net/api/submissions/intake` で匿名申請を1件受け付けます。OAuth、Cookie、CSRF トークンは不要です。受付件数の上限や時間あたりの件数制限はありません。同じ `source_app` と `external_id` の組で再送すると、最初の受付 ID を返します。データを使い回す場合でも、別の申請には新しい外部 ID を割り当ててください。
+
+外部アプリは端末内保存と申請送信を別の操作にし、利用者が公開内容を確認して送信を選んだときに GET を実行します。施設名・位置・タグ候補は管理者の承認後に公開されます。GET のパラメーターはアクセスログ等に残り得るため、個人情報、個人的なメモ、評価、認証情報は送らないでください。ブラウザでは許可済みのオリジンから呼び出します。URL エンコード後にサーバーの URL 長制限を超えないよう、情報源は簡潔に記載してください。
+
+```js
+const params = new URLSearchParams({
+  source_app: 'machi-scrapbook',
+  external_id: facilityUuid,
+  latitude: '34.7',
+  longitude: '135.5',
+  name: '施設名',
+  tags: JSON.stringify({ amenity: 'cafe' }),
+  source_info: '現地で名称と営業を確認',
+  publish_consent: '1',
+});
+const response = await fetch(
+  'https://guild-api.openacrossbase.net/api/submissions/intake?' + params,
+  { credentials: 'omit', cache: 'no-store' },
+);
+if (!response.ok) throw new Error((await response.json()).error);
+const { submission_id } = await response.json();
+```
+
+緯度経度・施設名・タグ・情報源の入力制約は下記の JSON API と同じです。ここでの `tags` は JSON オブジェクトを文字列化して URL エンコードした値です。新規受付は 201、同じ申請の再送は 200、不正な入力は 400、許可外オリジンは 403 です。応答は `{"submission_id":123}` で、匿名の受付 ID から申請詳細や審査結果を取得することはできません。
+
+## ログイン済み利用者の既存 API
 
 本番 API の URL は `https://guild-api.openacrossbase.net/api` です。ブラウザから `fetch` の `credentials: 'include'` を指定します。ログインはブラウザを `/auth/login?return_app=machi-scrapbook` に遷移させ、OSM OAuth の完了後に登録済みの固定 URL へ戻します。OAuth の scope は `read_prefs` です。
 
 `GET /me` の `user` でログインを確認し、変更リクエストに `X-CSRF-Token` として同じ応答の `csrf_token` を送ります。初回の許可オリジンは `https://machi-scrapbook.openacrossbase.net` です。外部アプリからアクセスできるのは `/me` と自アプリの本人向け申請 API です。ブラウザの動作確認には、[同一サイト認証の設定](SAME_SITE_AUTH.md)も参照してください。
 
-## API
+## 既存 API と管理者 API
 
 すべてのパスは API URL からの相対パスです。変更リクエストの本文は `Content-Type: application/json` を指定します。
 
@@ -23,6 +50,7 @@
 | GET | `/admin/submissions` | 200、`{submissions, next_before}` |
 | GET | `/admin/submissions/{id}` | 200、`{submission, history, nearby}` |
 | PATCH | `/admin/submissions/{id}` | 200、`{submission}`。施設情報の修正・審査・結果記録 |
+| POST | `/admin/submissions/quest` | 201、`{request_id, submission_ids}`。選択した申請を1件のクエストにまとめる |
 
 一覧は ID の降順で最大50件です。`next_before` が数値のときは次の取得で `?before=その値` を指定できます。`status` で状態を絞り込めます。申請は次の形式で作成します。
 
@@ -64,9 +92,24 @@ PATCH は現在の `version` と `action` を送ります。申請者の `resubm
 
 承認した管理者が通常依頼の依頼者になります。確認・完了には既存の依頼者権限を適用します。申請の完了は別操作です。管理者が自分でマッピングした場合も OSM 地物を確認して申請結果を記録できます。通常依頼で自分の成果を承認する権限は追加されません。申請の点は正確な座標で保持し、通常依頼には周囲の矩形を設定します。既存地図の対応範囲を超える緯度では、依頼本文の OSM 位置リンクを利用します。
 
+### 複数の申請を1件のクエストにまとめる
+
+管理者は審査待ち一覧で対象施設を選択し、タイトル・カテゴリ・作業内容を入力して公開できます。クエストは既存のマッピング依頼として公開し、各申請は同じ依頼に紐付きます。公開する施設名・位置・タグ候補は自動で作業内容に追加します。情報源・外部識別子は掲載しません。OSM 地物の確認と完了は施設ごとに記録します。
+
+API で作成する場合は、管理者のセッションと CSRF トークンを付けて次の JSON を送ります。`submissions` には審査待ちの申請を1〜50件指定します。追加する施設情報を含めた説明の上限は5,000文字です。1件でもバージョンや状態が変わっている場合は 409 を返し、クエストを作成しません。
+
+```json
+{
+  "title": "駅周辺の店舗を調べる",
+  "category": "店舗・施設",
+  "description": "営業状況と OSM 上の重複を現地で確認してください。",
+  "submissions": [{"id": 123, "version": 1}, {"id": 124, "version": 2}]
+}
+```
+
 ## 配置と確認
 
-1. DB をバックアップし、既存環境では `db/migrations/004_submissions.mysql.sql` を適用します。SQLite は同名の `.sqlite.sql` を使用します。新規環境は更新済みのスキーマから初期化できます。本番 MySQL で `SHOW COLUMNS FROM requests LIKE 'registration_closed'` が結果を返さない場合は、API 配置前に `db/migrations/005_registration_closed.mysql.sql` も適用します。これは既存の参加受付締め切り機能に必要な列です。
+1. DB をバックアップし、既存環境では `db/migrations/004_submissions.mysql.sql` を適用します。SQLite は同名の `.sqlite.sql` を使用します。新規環境は更新済みのスキーマから初期化できます。本番 MySQL で `SHOW COLUMNS FROM requests LIKE 'registration_closed'` が結果を返さない場合は、API 配置前に `db/migrations/005_registration_closed.mysql.sql` も適用します。これは既存の参加受付締め切り機能に必要な列です。すでに施設申請を導入済みの環境も含め、匿名受付とクエストを使用するには API 配置前に `006_anonymous_and_quests.mysql.sql` を一度適用します。SQLite では同名の `.sqlite.sql` を使用します。
 2. さくら側に `api/submission-handlers.php`、`api/index.php`、`api/.htaccess` を配置し、稼働中の非公開 `config.php` にサンプルの `submission_apps` を追加します。`submission_admin_osm_ids` には運用者の OSM 数値 ID を整数で設定します。ギルドの `frontend_origins`、Worker の API URL、OSM OAuth の登録と Cookie 設定は同一サイト構成を使用します。
 3. API を確認してからギルドのフロントエンドを公開します。外部アプリの画面実装と公開は外部アプリ側で行います。
 4. 外部アプリの実ブラウザから OAuth の往復、Cookie、CORS プリフライト、CSRF、同意付き送信を確認します。管理者が申請を承認し、通常依頼の参加・報告を確認して、実 OSM 地物の ID を登録します。外部アプリの本人セッションで結果を確認します。

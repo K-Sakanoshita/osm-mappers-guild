@@ -580,5 +580,50 @@ for attempt in range(15):
 check("submission: rate limit", submit({"external_id": "over-limit"})[0] == 429)
 check("submission: replay still succeeds at rate limit", submit()[0] == 200)
 
+# --- 匿名GET受付と一括クエスト
+anonymous_data = dict(payload, external_id="anonymous-0", publish_consent="1",
+                      tags=json.dumps(payload["tags"]))
+def intake(**overrides):
+    return call(anon, "GET", "/submissions/intake?" + urlencode(dict(anonymous_data, **overrides)), raw_headers=app)
+
+s, d = intake()
+check("intake: no login or CSRF required", s == 201 and isinstance(d.get("submission_id"), int), d)
+first_id = d["submission_id"]
+s, d = intake()
+check("intake: retry returns receipt without private data", s == 200 and d == {"submission_id": first_id}, d)
+check("intake: consent checked", intake(publish_consent="0")[0] == 400)
+check("intake: invalid tags checked", intake(tags="[]")[0] == 400)
+check("intake: cannot use anonymous receipts to read details",
+      call(anon, "GET", f"/submissions/{first_id}", raw_headers=app)[0] == 401
+      and call(B, "GET", f"/submissions/{first_id}", raw_headers=app)[0] == 404)
+for index in range(1, 23):
+    s, d = intake(external_id=f"anonymous-{index}")
+    if s != 201:
+        break
+check("intake: no submission count limit", index == 22 and s == 201, d)
+second_id = d["submission_id"]
+s, d = call(A, "GET", f"/admin/submissions/{first_id}")
+check("intake: admin can review an anonymous record", s == 200 and d["submission"]["user_id"] is None, d)
+quest = {"title": "施設をまとめて確認", "description": "現地情報を確認してください",
+         "category": "店舗・施設", "submissions": [{"id": first_id, "version": 1}, {"id": second_id, "version": 1}]}
+quest_path = "/admin/submissions/quest"
+check("quest: admin and CSRF required", call(B, "POST", quest_path, quest, csrfB)[0] == 403
+      and call(A, "POST", quest_path, quest)[0] == 403)
+stale_quest = dict(quest, submissions=[quest["submissions"][0], {"id": second_id, "version": 2}])
+check("quest: stale record rolls back all changes", call(A, "POST", quest_path, stale_quest, csrfA)[0] == 409
+      and call(A, "GET", f"/admin/submissions/{first_id}")[1]["submission"]["status"] == "pending"
+      and all(row["title"] != quest["title"] for row in call(anon, "GET", "/requests")[1]["requests"]))
+s, d = call(A, "POST", quest_path, quest, csrfA)
+check("quest: a single request is created for both facilities", s == 201 and d["submission_ids"] == [first_id, second_id], d)
+quest_id = d["request_id"]
+for item in quest["submissions"]:
+    s, d = call(A, "GET", f"/admin/submissions/{item['id']}")
+    check("quest: linked submission and audit", s == 200 and d["submission"]["request_id"] == quest_id
+          and d["submission"]["status"] == "approved" and d["history"][-1]["action"] == "quest", d)
+s, d = call(anon, "GET", f"/requests/{quest_id}")
+check("quest: published location and tags only", s == 200 and d["request"]["title"] == quest["title"]
+      and d["request"]["description"].count("タグ候補") == 2 and "非公開の現地確認" not in d["request"]["description"], d)
+check("quest: retry does not create another request", call(A, "POST", quest_path, quest, csrfA)[0] == 409)
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

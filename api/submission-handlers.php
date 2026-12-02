@@ -58,6 +58,8 @@ function submission_id($value): ?int
 
 function present_submission(array $row, bool $admin): array
 {
+    $row['request_id'] = $row['request_id'] ?? $row['quest_request_id'];
+    unset($row['quest_request_id'], $row['anonymous_external_id']);
     if (!$admin) {
         unset($row['user_id']);
     }
@@ -134,18 +136,109 @@ function create_submission(PDO $db, int $userId, array $config, string $origin):
     out(['submission' => present_submission($row, false)], 201);
 }
 
+function receive_anonymous_submission(PDO $db): void
+{
+    header('X-Robots-Tag: noindex, nofollow');
+    header('Referrer-Policy: no-referrer');
+    $query = $_GET;
+    $app = $query['source_app'] ?? null;
+    $external = $query['external_id'] ?? null;
+    if (!is_string($app) || !preg_match('/\A[a-z0-9_-]{1,64}\z/', $app)
+        || !is_string($external) || !preg_match('/\A[A-Za-z0-9_.:-]{1,128}\z/', $external)
+        || ($query['publish_consent'] ?? null) !== '1') {
+        fail(400, '申請元・外部識別子・公開への同意を指定してください');
+    }
+    foreach (['latitude', 'longitude'] as $key) {
+        $value = $query[$key] ?? null;
+        if (!is_string($value) || !is_numeric($value)) {
+            fail(400, '緯度または経度が不正です');
+        }
+        $query[$key] = (float)$value;
+    }
+    $tags = $query['tags'] ?? null;
+    $query['tags'] = is_string($tags) ? json_decode($tags, true) : null;
+    $fields = submission_payload($query, ['source_app', 'external_id', 'publish_consent']);
+    $conflict = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+        ? 'ON CONFLICT(source_app, anonymous_external_id) DO NOTHING'
+        : 'ON DUPLICATE KEY UPDATE id = id';
+    $insert = submission_query($db, "INSERT INTO submissions
+        (source_app, external_id, anonymous_external_id, latitude, longitude, name, tags, source_info, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?) $conflict",
+        [$app, $external, $external, ...$fields, now(), now()]);
+    $id = submission_query($db, 'SELECT id FROM submissions WHERE source_app = ? AND anonymous_external_id = ?',
+        [$app, $external])->fetchColumn();
+    out(['submission_id' => (int)$id], $insert->rowCount() ? 201 : 200);
+}
+
+function create_submission_quest(PDO $db, int $owner): void
+{
+    $body = body_json();
+    $items = $body['submissions'] ?? null;
+    if (!is_array($items) || !array_is_list($items) || !$items || count($items) > 50
+        || !valid_text($body['title'] ?? null, 1, 120)
+        || !valid_text($body['description'] ?? null, 1, 5000)
+        || !in_array($body['category'] ?? null, CATEGORIES, true)) {
+        fail(400, '申請1〜50件とタイトル・説明・カテゴリを指定してください');
+    }
+    $versions = [];
+    foreach ($items as $item) {
+        $id = submission_id($item['id'] ?? null);
+        $version = $item['version'] ?? null;
+        if (!$id || !is_int($version) || $version < 1 || isset($versions[$id])) {
+            fail(400, '申請のIDとバージョンを重複なしで指定してください');
+        }
+        $versions[$id] = $version;
+    }
+    $ids = array_keys($versions);
+    sort($ids, SORT_NUMERIC);
+    $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+    $rows = submission_query($db, "SELECT * FROM submissions WHERE id IN ($placeholders) ORDER BY id", $ids)->fetchAll();
+    if (count($rows) !== count($ids)) {
+        fail(409, '申請一覧を開き直してください');
+    }
+    $description = trim($body['description'])."\n\n対象施設";
+    foreach ($rows as $row) {
+        $lat = $row['latitude'];
+        $lon = $row['longitude'];
+        $description .= "\n・{$row['name']} https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=19/$lat/$lon\n  タグ候補 {$row['tags']}";
+    }
+    if (!valid_text($description, 1, 5000)) {
+        fail(400, '対象施設を含む説明が5000文字を超えます。説明を短くするか、対象施設を減らしてください');
+    }
+    $area = submission_request_area(array_column($rows, 'latitude'), array_column($rows, 'longitude'));
+    $db->beginTransaction();
+    $requestId = create_mapping_request($db, $owner, trim($body['title']), $description, $body['category'], null, $area);
+    foreach ($ids as $id) {
+        $updated = submission_query($db, "UPDATE submissions SET status = 'approved', quest_request_id = ?, updated_at = ?,
+            version = version + 1 WHERE id = ? AND status = 'pending' AND version = ?",
+            [$requestId, now(), $id, $versions[$id]]);
+        if ($updated->rowCount() !== 1) {
+            $db->rollBack();
+            fail(409, '申請状態が変わりました。申請一覧を開き直してください');
+        }
+        log_submission($db, $id, $owner, 'quest');
+    }
+    $db->commit();
+    out(['request_id' => $requestId, 'submission_ids' => $ids], 201);
+}
+
+function submission_request_area(array $latitudes, array $longitudes): ?array
+{
+    if (min($latitudes) < -85 || max($latitudes) > 85 || max($longitudes) - min($longitudes) > 180) {
+        return null;
+    }
+    [$w, $s, $e, $n] = [max(-180, min($longitudes) - 0.001), max(-85, min($latitudes) - 0.001),
+        min(180, max($longitudes) + 0.001), min(85, max($latitudes) + 0.001)];
+    return ['type' => 'Polygon', 'coordinates' => [[[$w, $s], [$e, $s], [$e, $n], [$w, $n], [$w, $s]]]];
+}
+
 function publish_submission_request(PDO $db, int $owner, array $fields): int
 {
     [$lat, $lon, $name, $tags] = $fields;
     $point = "https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=19/$lat/$lon";
     $description = "施設の登録・既存地物の確認をお願いします。\n現地や利用可能な情報源で確認し、既存地物があれば重複登録を避けてください。\n"
         . "位置 $point\nタグ候補 $tags";
-    $area = null;
-    if (abs($lat) <= 85) {
-        [$w, $s, $e, $n] = [max(-180, $lon - 0.001), max(-85, $lat - 0.001),
-            min(180, $lon + 0.001), min(85, $lat + 0.001)];
-        $area = ['type' => 'Polygon', 'coordinates' => [[[$w, $s], [$e, $s], [$e, $n], [$w, $n], [$w, $s]]]];
-    }
+    $area = submission_request_area([$lat], [$lon]);
     return create_mapping_request($db, $owner, $name, $description, '店舗・施設', null, $area);
 }
 
@@ -184,6 +277,9 @@ function change_submission(PDO $db, int $userId, array $row, bool $admin): void
         fail(400, '操作が不正です');
     }
     $next = $transitions[$action][$row['status']] ?? null;
+    if ($action === 'return' && $row['user_id'] === null) {
+        fail(409, '匿名申請は差し戻せません');
+    }
     if ($next === null || ($body['version'] ?? null) !== (int)$row['version']) {
         fail(409, '申請状態が変わりました。再読み込みしてください');
     }
@@ -245,6 +341,14 @@ function route_submissions(PDO $db, array $config, string $method, string $route
         fail(403, '許可されていないオリジンです');
     }
 
+    if ($route === '/submissions/intake') {
+        if ($method !== 'GET') {
+            header('Allow: GET, OPTIONS');
+            fail(405, 'GETで申請してください');
+        }
+        receive_anonymous_submission($db);
+    }
+
     $user = require_login($db);
     $userId = (int)$user['id'];
     if ($admin && !is_submission_admin($config, $user)) {
@@ -252,6 +356,9 @@ function route_submissions(PDO $db, array $config, string $method, string $route
     }
     if ($method !== 'GET') {
         require_csrf();
+    }
+    if ($route === '/admin/submissions/quest' && $method === 'POST') {
+        create_submission_quest($db, $userId);
     }
     $base = $admin ? '/admin/submissions' : '/submissions';
     if ($route === $base && $method === 'POST' && !$admin) {

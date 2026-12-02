@@ -54,7 +54,7 @@ $route = '/' . trim($route, '/');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 if ($externalOrigin) {
-    $publicSubmissionRoute = preg_match('#^/submissions(?:/[1-9][0-9]*)?$#D', $route);
+    $publicSubmissionRoute = preg_match('#^/submissions(?:/intake|/[1-9][0-9]*)?$#D', $route);
     if (!$publicSubmissionRoute && !($route === '/me' && in_array($method, ['GET', 'OPTIONS'], true))) {
         fail(403, 'このオリジンで利用できるAPIではありません');
     }
@@ -67,18 +67,20 @@ if ($externalOrigin) {
 }
 
 // セッション（クロスオリジン運用を想定し SameSite は設定値に従う）
-$samesite = $config['cookie_samesite'] ?? 'Lax';
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'secure' => $samesite === 'None' || (($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off'),
-    'httponly' => true,
-    'samesite' => $samesite,
-]);
-session_name('MGSESSID');
-session_start();
-if (empty($_SESSION['csrf'])) {
-    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+if ($route !== '/submissions/intake') {
+    $samesite = $config['cookie_samesite'] ?? 'Lax';
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $samesite === 'None' || (($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off'),
+        'httponly' => true,
+        'samesite' => $samesite,
+    ]);
+    session_name('MGSESSID');
+    session_start();
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    }
 }
 
 try {

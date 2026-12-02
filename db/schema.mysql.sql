@@ -84,9 +84,10 @@ CREATE TABLE IF NOT EXISTS likes (
 -- External facility submissions (issue #9).
 CREATE TABLE IF NOT EXISTS submissions (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  user_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED,
   source_app VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   external_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  anonymous_external_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin,
   latitude DOUBLE NOT NULL,
   longitude DOUBLE NOT NULL,
   name VARCHAR(120) NOT NULL,
@@ -94,6 +95,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   source_info TEXT NOT NULL,
   status VARCHAR(24) NOT NULL,
   request_id BIGINT UNSIGNED UNIQUE,
+  quest_request_id BIGINT UNSIGNED,
   osm_type VARCHAR(8),
   osm_id BIGINT,
   changeset_id BIGINT,
@@ -102,6 +104,8 @@ CREATE TABLE IF NOT EXISTS submissions (
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
   UNIQUE (user_id, source_app, external_id),
+  UNIQUE (source_app, anonymous_external_id),
+  FOREIGN KEY (quest_request_id) REFERENCES requests(id),
   FOREIGN KEY (user_id) REFERENCES users(id),
   FOREIGN KEY (request_id) REFERENCES requests(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="./style.css?v=20261202-1">
 <script defer src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script defer src="./config.js"></script>
-<script defer src="./submissions.js"></script>
+<script defer src="./submissions.js?v=20261202-2"></script>
 </head>
 <body>
 <header class="app-header">
@@ -31,6 +31,21 @@
     </label>
     <ul id="items"></ul>
     <button id="more" class="btn" type="button" hidden>さらに読み込む</button>
+    <details id="quest-editor">
+      <summary>選択した申請からクエストを作成</summary>
+      <p>審査待ちの施設を選ぶと、1件のマッピング依頼にまとめて公開できます。</p>
+      <ul id="quest-selection" aria-label="クエストの対象施設"></ul>
+      <form id="quest-form">
+        <fieldset>
+          <legend>公開するクエスト</legend>
+          <label>タイトル <input name="title" maxlength="120" required></label>
+          <label>カテゴリ <select name="category" required></select></label>
+          <label>作業内容 <textarea name="description" rows="4" maxlength="5000" required></textarea></label>
+          <button id="publish-quest" class="btn btn-primary" disabled>クエストを公開</button>
+        </fieldset>
+      </form>
+    </details>
+    <p><a id="published-quest" hidden>公開したクエストを開く</a></p>
   </section>
   <section id="record" hidden>
     <h2 id="record-title"></h2>
@@ -58,7 +73,7 @@
         <div id="review-actions">
           <button class="btn" name="action" value="edit">施設情報を保存</button>
           <button class="btn btn-primary" name="action" value="approve">承認して依頼を公開</button>
-          <button class="btn" name="action" value="return">差戻し</button>
+          <button id="return-submission" class="btn" name="action" value="return">差戻し</button>
           <button class="btn btn-danger" name="action" value="reject">却下</button>
         </div>
         <details id="result-fields">

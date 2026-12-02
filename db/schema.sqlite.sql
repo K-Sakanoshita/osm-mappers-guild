@@ -69,9 +69,10 @@ CREATE INDEX IF NOT EXISTS idx_likes_user ON likes (user_id);
 -- External facility submissions (issue #9).
 CREATE TABLE IF NOT EXISTS submissions (
   id INTEGER PRIMARY KEY,
-  user_id INTEGER NOT NULL REFERENCES users(id),
+  user_id INTEGER REFERENCES users(id),
   source_app VARCHAR(64) NOT NULL,
   external_id VARCHAR(128) NOT NULL,
+  anonymous_external_id VARCHAR(128),
   latitude DOUBLE NOT NULL,
   longitude DOUBLE NOT NULL,
   name VARCHAR(120) NOT NULL,
@@ -79,6 +80,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   source_info TEXT NOT NULL,
   status VARCHAR(24) NOT NULL,
   request_id INTEGER UNIQUE REFERENCES requests(id),
+  quest_request_id INTEGER REFERENCES requests(id),
   osm_type VARCHAR(8),
   osm_id BIGINT,
   changeset_id BIGINT,
@@ -86,7 +88,8 @@ CREATE TABLE IF NOT EXISTS submissions (
   version INTEGER NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
-  UNIQUE (user_id, source_app, external_id)
+  UNIQUE (user_id, source_app, external_id),
+  UNIQUE (source_app, anonymous_external_id)
 );
 
 CREATE TABLE IF NOT EXISTS submission_events (
