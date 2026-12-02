@@ -724,9 +724,14 @@ function route(PDO $db, array $config, string $method, string $route): void
                 $supportStmt->execute([$id, $viewer['id']]);
                 $supportedByMe = (bool)$supportStmt->fetchColumn();
             }
+            $facilities = quest_facilities($db, $id);
+            $canReview = can_review_request($config, $viewer, $req, $facilities);
+            header('Cache-Control: private, no-store');
             out([
                 'request' => present_request($req, request_assignment_counts($db, $id)),
-                'quest_facilities' => quest_facilities($db, $id),
+                'quest_facilities' => $facilities,
+                'can_review' => $canReview,
+                'review_candidates' => $canReview && $facilities ? quest_review_candidates($db, $id) : [],
                 'assignments' => $assignments,
                 'events' => $events,
                 'supported_by_me' => $supportedByMe,
@@ -1008,7 +1013,7 @@ function route(PDO $db, array $config, string $method, string $route): void
 
         if ($action === 'review') {
             $facilities = quest_facilities($db, $id);
-            if ($facilities ? !is_submission_admin($config, $me) : !$isOwner) {
+            if (!can_review_request($config, $me, $req, $facilities)) {
                 fail(403, '依頼者のみ確認できます');
             }
             $b = body_json();
@@ -1035,13 +1040,14 @@ function route(PDO $db, array $config, string $method, string $route): void
             }
             $version = null;
             $links = [];
-            if ($facilities) {
+            if ($facilities || isset($b['report_version'])) {
                 $version = submission_id($b['report_version'] ?? null);
                 if (!$version || (int)submission_query($db, "SELECT MAX(id) FROM review_events WHERE assignment_id = ? AND event_type = 'report'",
                     [$target['id']])->fetchColumn() !== $version) {
                     fail(409, '報告が更新されました。再読み込みしてください');
                 }
-                if ($act === 'approve') {
+                if ($act === 'approve' && $facilities &&
+                    (!empty($b['links']) || quest_review_candidates($db, $id))) {
                     $changesets = submission_query($db, 'SELECT changeset_id FROM assignment_changesets WHERE assignment_id = ?',
                         [$target['id']])->fetchAll(PDO::FETCH_COLUMN);
                     $links = review_quest_links($b['links'] ?? null, array_map('intval', $changesets));

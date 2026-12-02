@@ -8,8 +8,7 @@
 <link rel="stylesheet" href="./style.css?v=20261203-3">
 <script defer src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script defer src="./config.js"></script>
-<script defer src="./changeset-map.js?v=20261203-3"></script>
-<script defer src="./submissions.js?v=20261203-3"></script>
+<script defer src="./submissions.js?v=20261203-4"></script>
 </head>
 <body>
 <header class="app-header">
@@ -22,12 +21,9 @@
     <label>状態
       <select id="status">
         <option value="pending">審査待ち</option>
-        <option value="approved">マッピング待ち</option>
         <option value="returned">差戻し</option>
         <option value="rejected">却下</option>
-        <option value="completed">完了</option>
         <option value="cancelled">取消</option>
-        <option value="">すべて</option>
       </select>
     </label>
     <ul id="items"></ul>
@@ -51,7 +47,7 @@
   <section id="record" hidden>
     <h2 id="record-title"></h2>
     <p id="record-meta"></p>
-    <p><a id="linked-request" hidden></a> <a id="linked-osm" target="_blank" rel="noopener" hidden></a></p>
+    <p><a id="linked-request" hidden></a></p>
     <h3>近くの候補と比較</h3>
     <p>保存済みの位置から約300 m以内の候補を、近い順に最大20件表示します。</p>
     <div id="submission-map" aria-label="OpenStreetMap上の比較対象の位置"></div>
@@ -80,20 +76,16 @@
       </fieldset>
       <fieldset id="resolution">
         <legend id="review-heading">候補の確認</legend>
-        <p id="review-guidance">情報源の利用許諾と現地確認、既存地物との重複を確認してください。承認すると施設名、位置、タグ候補が依頼として公開されます。</p>
+        <p id="review-guidance">情報源の利用許諾と現地確認、既存地物との重複を確認してください。クエストを作成すると施設名、位置、タグ候補が依頼として公開されます。</p>
         <label><span id="review-comment-label">確認メモ</span> <textarea name="comment" maxlength="2000" rows="3"></textarea></label>
         <div id="review-actions">
           <button class="btn" name="action" value="edit">施設情報を保存</button>
-          <button class="btn btn-primary" name="action" value="approve">承認して依頼を公開</button>
+          <button class="btn btn-primary" name="action" value="approve">クエストを作成して公開</button>
           <button id="return-submission" class="btn" name="action" value="return">差戻し</button>
           <button class="btn btn-danger" name="action" value="reject">却下</button>
         </div>
       </fieldset>
     </form>
-    <section id="mapper-reports" hidden>
-      <h3>マッパーの作業報告</h3>
-      <div id="mapper-report-list"></div>
-    </section>
     <h3>確認履歴</h3>
     <ol id="history"></ol>
   </section>

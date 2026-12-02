@@ -91,159 +91,63 @@ async function fetchOsmChangesetGeometry(id, signal) {
   return objects;
 }
 
-function createChangesetReview(panel, ids, candidates, links) {
-  const mapBox = document.createElement('div');
-  mapBox.className = 'changeset-review-map';
-  mapBox.setAttribute('aria-label', 'Changeset の地物');
-  const select = document.createElement('select');
-  for (const id of ids) select.add(new Option('Changeset #' + id, id));
-  const label = document.createElement('label');
-  label.append('地図に表示する Changeset ', select);
-  const note = document.createElement('p');
-  note.setAttribute('role', 'status');
-  const controls = document.createElement('div');
-  const staged = document.createElement('ul');
-  const list = document.createElement('ul');
-  panel.append(label, note, mapBox, controls, staged, list);
+function createChangesetMap(container, onSelect) {
+  const map = new maplibregl.Map({ container, style: './tiles/osmfj_poi.json', center: [135.5, 34.7], zoom: 11, doubleClickZoom: false });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+  const layers = ['review-node', 'review-way', 'review-area', 'review-local'];
+  const empty = { type: 'FeatureCollection', features: [] };
+  const ready = new Promise(resolve => map.once('load', () => {
+    const color = ['case', ['get', 'selected'], '#f7ac29',
+      ['match', ['get', 'action'], 'create', '#107e51', 'delete', '#b52743', '#325ccc']];
+    map.addSource('changes', { type: 'geojson', data: empty });
+    map.addSource('local', { type: 'geojson', data: empty });
+    map.addLayer({ id: layers[2], type: 'fill', source: 'changes', filter: ['==', ['geometry-type'], 'Polygon'],
+      paint: { 'fill-color': color, 'fill-opacity': 0.4, 'fill-outline-color': color } });
+    map.addLayer({ id: layers[1], type: 'line', source: 'changes', filter: ['==', ['geometry-type'], 'LineString'],
+      paint: { 'line-color': color, 'line-width': 5 } });
+    map.addLayer({ id: layers[0], type: 'circle', source: 'changes', filter: ['==', ['geometry-type'], 'Point'],
+      paint: { 'circle-color': color, 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
+    map.addLayer({ id: layers[3], type: 'circle', source: 'local',
+      paint: { 'circle-color': '#784aa8', 'circle-opacity': 0.3, 'circle-radius': 13, 'circle-stroke-width': 3, 'circle-stroke-color': '#784aa8' } });
+    resolve();
+  }));
+  map.on('click', event => {
+    if (!map.getSource('changes')) return;
+    const { x, y } = event.point;
+    const features = map.queryRenderedFeatures([[x - 12, y - 12], [x + 12, y + 12]], { layers });
+    const unique = new Map(features.map(feature => [feature.properties.key, feature.properties]));
+    if (unique.size) onSelect([...unique.values()]);
+  });
 
-  const actions = { create: '追加', modify: '変更', delete: '削除' };
-  const eligible = candidates.filter(candidate => candidate.status === 'approved');
-  let objects = new Map();
-  let controller;
-  let map;
-  const layers = ['changes-point', 'changes-line', 'changes-area'];
-  function renderLinks() {
-    staged.replaceChildren();
-    for (const [id, link] of links) {
-      const candidate = eligible.find(item => Number(item.id) === id);
-      const row = document.createElement('li');
-      row.textContent = `${candidate.name}（${candidate.source_app}: ${candidate.external_id}） ↔ ${link.osm_type}/${link.osm_id}`;
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'btn btn-small';
-      remove.textContent = '選択を解除';
-      remove.onclick = () => { links.delete(id); renderLinks(); };
-      row.append(remove);
-      staged.append(row);
+  let features = [];
+  let candidates = [];
+  async function show(selected, fit = false) {
+    await ready;
+    const local = candidates.filter(candidate => Math.abs(Number(candidate.latitude)) <= 85).map(candidate => ({
+      type: 'Feature', geometry: { type: 'Point', coordinates: [Number(candidate.longitude), Number(candidate.latitude)] },
+      properties: { key: 'local/' + candidate.id, localId: Number(candidate.id) },
+    }));
+    map.getSource('changes').setData({ type: 'FeatureCollection',
+      features: features.map(feature => ({ ...feature, properties: { ...feature.properties, selected: feature.properties.key === selected } })) });
+    if (!fit) return;
+    map.getSource('local').setData({ type: 'FeatureCollection', features: local });
+    const bounds = new maplibregl.LngLatBounds();
+    function extend(coordinates) {
+      if (typeof coordinates[0] === 'number') bounds.extend(coordinates);
+      else coordinates.forEach(extend);
     }
+    [...features, ...local].forEach(feature => extend(feature.geometry.coordinates));
+    map.resize();
+    if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 35, maxZoom: 18, duration: 0 });
   }
-  function choose(object) {
-    controls.replaceChildren();
-    const title = document.createElement('p');
-    title.textContent = `${actions[object.action] || object.action} · ${object.key} ${object.name}`;
-    controls.append(title);
-    const tags = document.createElement('p');
-    tags.textContent = Object.entries(object.tags).map(([key, value]) => key + '=' + value).join(' · ');
-    controls.append(tags);
-    if (object.action === 'delete' || !eligible.length) return;
-    const destination = document.createElement('select');
-    destination.add(new Option('紐づけるローカル ID を選択', ''));
-    for (const candidate of eligible) {
-      destination.add(new Option(`${candidate.name} · ${candidate.source_app}: ${candidate.external_id}`, candidate.id));
-    }
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'btn btn-small';
-    add.textContent = '紐づけを選択';
-    add.disabled = true;
-    destination.onchange = () => { add.disabled = !destination.value; };
-    add.onclick = () => {
-      const id = Number(destination.value);
-      links.set(id, { submission_id: id, osm_type: object.type, osm_id: object.id, changeset_id: select.value });
-      renderLinks();
-    };
-    const localLabel = document.createElement('label');
-    localLabel.append('ローカル ID ', destination);
-    controls.append(localLabel, add);
-  }
-  function openObjects(matches) {
-    if (matches.length === 1) {
-      choose(matches[0]);
-      return;
-    }
-    controls.replaceChildren();
-    const selector = document.createElement('select');
-    selector.setAttribute('aria-label', '同じ場所の地物を選択');
-    selector.add(new Option('重なっている地物を選択', ''));
-    for (const object of matches) selector.add(new Option(object.key + ' ' + object.name, object.key));
-    selector.onchange = () => { if (selector.value) choose(objects.get(selector.value)); };
-    controls.append(selector);
-  }
-  async function load() {
-    controller?.abort();
-    const request = new AbortController();
-    controller = request;
-    controls.replaceChildren();
-    list.replaceChildren();
-    objects = new Map();
-    map?.getSource('changes')?.setData({ type: 'FeatureCollection', features: [] });
-    note.textContent = 'Changeset の地物を取得しています…';
-    try {
-      const result = await fetchOsmChangesetGeometry(select.value, request.signal);
-      if (request.signal.aborted || !panel.isConnected) return;
-      objects = result;
-      const features = [...objects.values()].flatMap(object => object.geometries.map(geometry => ({
+  return {
+    setChanges(objects, local) {
+      features = [...objects.values()].flatMap(object => object.geometries.map(geometry => ({
         type: 'Feature', geometry, properties: { key: object.key, action: object.action },
       })));
-      for (const object of objects.values()) {
-        const row = document.createElement('li');
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn btn-small';
-        button.textContent = `${actions[object.action] || object.action} · ${object.key} ${object.name}`;
-        button.onclick = () => choose(object);
-        row.append(button);
-        if (!object.geometries.length) row.append(' 地図上の位置なし');
-        list.append(row);
-      }
-      note.textContent = `${objects.size}件の変更地物。地図または一覧から地物を選べます。`;
-      if (!features.length || !window.maplibregl) return;
-      const bounds = new maplibregl.LngLatBounds();
-      function extend(coordinates) {
-        if (typeof coordinates[0] === 'number') bounds.extend(coordinates);
-        else coordinates.forEach(extend);
-      }
-      features.forEach(feature => extend(feature.geometry.coordinates));
-      const collection = { type: 'FeatureCollection', features };
-      if (!map) {
-        map = new maplibregl.Map({ container: mapBox, style: './tiles/osmfj_poi.json', center: bounds.getCenter(), zoom: 17 });
-        map.addControl(new maplibregl.NavigationControl());
-        map.on('click', event => {
-          if (!map.getSource('changes')) return;
-          const keys = new Set(map.queryRenderedFeatures([[event.point.x - 5, event.point.y - 5],
-            [event.point.x + 5, event.point.y + 5]], { layers }).map(feature => feature.properties.key));
-          const matches = [...keys].map(key => objects.get(key)).filter(Boolean);
-          if (matches.length) openObjects(matches);
-        });
-      }
-      const show = () => {
-        if (request.signal.aborted || !panel.isConnected) return;
-        if (!map.getSource('changes')) {
-          const color = ['match', ['get', 'action'], 'delete', '#aa2434', 'create', '#127249', '#254d83'];
-          map.addSource('changes', { type: 'geojson', data: collection });
-          map.addLayer({ id: layers[2], type: 'fill', source: 'changes', filter: ['==', ['geometry-type'], 'Polygon'],
-            paint: { 'fill-color': color, 'fill-opacity': 0.38, 'fill-outline-color': color } });
-          map.addLayer({ id: layers[1], type: 'line', source: 'changes', filter: ['==', ['geometry-type'], 'LineString'],
-            paint: { 'line-color': color, 'line-width': 5 } });
-          map.addLayer({ id: layers[0], type: 'circle', source: 'changes', filter: ['==', ['geometry-type'], 'Point'],
-            paint: { 'circle-color': color, 'circle-radius': 7, 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
-        } else map.getSource('changes').setData(collection);
-        map.resize();
-        map.fitBounds(bounds, { padding: 32, maxZoom: 18, duration: 0 });
-      };
-      if (map.isStyleLoaded() || map.getSource('changes')) show();
-      else map.once('load', show);
-    } catch (error) {
-      if (!request.signal.aborted) note.textContent = error.message;
-    }
-  }
-  select.onchange = load;
-  const observer = new MutationObserver(() => {
-    if (panel.isConnected) return;
-    observer.disconnect();
-    controller?.abort();
-    map?.remove();
-  });
-  observer.observe(document.querySelector('#mapper-report-list'), { childList: true });
-  load();
+      candidates = local;
+      return show(null, true);
+    },
+    highlight(key) { return show(key); },
+  };
 }

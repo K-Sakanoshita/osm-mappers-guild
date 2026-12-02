@@ -520,14 +520,8 @@ function renderDetail() {
           ${me && a.user_id !== me.id && (a.liked_by_me || (a.status === 'approved' && r.status !== 'withdrawn')) ? `
             <button class="btn btn-small" data-like-toggle="${a.id}" data-next-active="${a.liked_by_me ? 'false' : 'true'}" type="button">${a.liked_by_me ? 'いいねを取り消す' : 'いいね'}</button>` : ''}
           </div>
-          ${isOwner && a.status === 'reported' && !questFacilities.length ? `
-            <div style="margin-top:8px">
-              <textarea id="review-comment-${a.id}" rows="2" style="width:100%" placeholder="確認コメント（任意）"></textarea>
-              <div class="actions">
-                <button class="btn btn-primary btn-small" data-review="approve" data-aid="${a.id}" type="button">承認する</button>
-                <button class="btn btn-danger btn-small" data-review="request_changes" data-aid="${a.id}" type="button">修正を依頼する</button>
-              </div>
-            </div>` : ''}
+          ${(d.can_review ?? (isOwner && !questFacilities.length)) && a.status === 'reported' && a.user_id !== me?.id ? `
+            <a class="btn btn-primary btn-small" href="./quest-review.html?request=${Number(r.id)}&amp;report=${Number(a.id)}">地図で作業報告を確認</a>` : ''}
         </div>`).join('')}
     </div>
 
@@ -620,18 +614,6 @@ function renderDetail() {
           if (!result.liked_by_me && (r.status === 'withdrawn' || assignment.status !== 'approved')) btn.remove();
         }
       } catch (e) { toast(e.message); } finally { btn.disabled = false; }
-    });
-  });
-
-  document.querySelectorAll('[data-review]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const aid = Number(btn.dataset.aid);
-      const comment = ($('review-comment-' + aid) || {}).value || '';
-      await mutate('/requests/' + r.id + '/review', {
-        assignment_id: aid,
-        action: btn.dataset.review,
-        comment: comment.trim() === '' ? null : comment,
-      });
     });
   });
 

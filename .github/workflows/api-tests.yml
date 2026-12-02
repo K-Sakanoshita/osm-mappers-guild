@@ -30,6 +30,7 @@ jobs:
           node --check frontend/app.js
           node --check frontend/submissions.js
           node --check frontend/changeset-map.js
+          node --check frontend/quest-review.js
           node tests/social_ui_test.cjs
           node tests/social_draft_test.cjs
           node tests/mypage_test.cjs

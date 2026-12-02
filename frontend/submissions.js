@@ -3,7 +3,11 @@
 const $ = id => document.getElementById(id);
 const base = window.GUILD_CONFIG?.apiBase || '/api/index.php';
 const endpoint = '/admin/submissions';
-const labels = Object.fromEntries([...$('status').options].map(option => [option.value, option.text]));
+const labels = {
+  ...Object.fromEntries([...$('status').options].map(option => [option.value, option.text])),
+  approved: 'クエスト作成済み',
+  completed: '確認済み',
+};
 const actions = {
   submit: '申請', resubmit: '再提出', cancel: '取消', edit: '施設情報を修正',
   quest: 'クエストに追加', approve: '承認・依頼を公開', return: '差戻し', reject: '却下', complete: 'OSM地物を確認',
@@ -11,7 +15,6 @@ const actions = {
 const form = $('review-form');
 const fields = form.elements;
 let csrf;
-let adminUserId;
 let current;
 let nextBefore;
 let listRevision = 0;
@@ -262,103 +265,6 @@ function showComparisonMap(records) {
 }
 
 
-function reportLink(text, path) {
-  const link = document.createElement('a');
-  link.textContent = text;
-  link.href = 'https://www.openstreetmap.org/' + path;
-  link.target = '_blank';
-  link.rel = 'noopener';
-  return link;
-}
-
-async function showMapperReports(row, revision, candidates) {
-  const section = $('mapper-reports');
-  const list = $('mapper-report-list');
-  section.hidden = !row.request_id;
-  list.replaceChildren();
-  if (!row.request_id) return;
-  list.textContent = '作業報告を読み込み中…';
-  try {
-    const data = await api('/requests/' + row.request_id);
-    if (revision !== detailRevision) return;
-    list.replaceChildren();
-    const assignments = data.assignments.filter(report => ['reported', 'approved', 'changes_requested'].includes(report.status));
-    if (!assignments.length) list.textContent = 'まだ作業報告はありません。';
-    for (const report of assignments) {
-      const card = document.createElement('fieldset');
-      const heading = document.createElement('legend');
-      const states = { reported: '確認待ち', approved: '承認済み', changes_requested: '差戻し済み' };
-      heading.textContent = report.user_name + ' · ' + states[report.status];
-      card.append(heading);
-      const comment = data.events.find(event => event.event_type === 'report' && Number(event.assignment_id) === report.id);
-      if (comment?.comment) {
-        const paragraph = document.createElement('p');
-        paragraph.textContent = comment.comment;
-        card.append(paragraph);
-      }
-      const changesets = document.createElement('p');
-      changesets.textContent = 'Changeset ';
-      for (const id of report.changeset_ids) changesets.append(reportLink('#' + id, 'changeset/' + id), ' ');
-      if (!report.changeset_ids.length) changesets.append('記録なし');
-      card.append(changesets);
-      const links = new Map();
-      if (report.changeset_ids.length) {
-        const panel = document.createElement('details');
-        const summary = document.createElement('summary');
-        summary.textContent = 'Changeset の内訳と地図';
-        panel.append(summary);
-        panel.addEventListener('toggle', () => {
-          if (panel.open && panel.childElementCount === 1) {
-            createChangesetReview(panel, report.changeset_ids,
-              report.status === 'reported' && Number(report.user_id) !== adminUserId ? candidates : [], links);
-          }
-        });
-        card.append(panel);
-      }
-      if (report.status === 'reported' && Number(report.user_id) !== adminUserId) {
-        const review = document.createElement('textarea');
-        review.setAttribute('aria-label', '報告への確認コメント');
-        review.placeholder = '確認コメント（任意）';
-        review.maxLength = 2000;
-        card.append(review, document.createElement('br'));
-        const controls = [];
-        for (const [action, label] of [['approve', '報告を承認'], ['request_changes', '却下して差し戻す']]) {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'btn ' + (action === 'approve' ? 'btn-primary' : 'btn-danger');
-          button.textContent = label;
-          button.disabled = action === 'approve' && !report.changeset_ids.length;
-          controls.push(button);
-          button.addEventListener('click', async () => {
-            if (action === 'approve' && !links.size) {
-              notice('Changeset の地図で地物を選び、ローカル ID に紐づけてください');
-              return;
-            }
-            if (action === 'approve' && !confirm(`作業報告を承認し、${links.size}件の紐づけを保存しますか？`)) return;
-            controls.forEach(control => { control.disabled = true; });
-            try {
-              await api('/requests/' + row.request_id + '/review', {
-                action, assignment_id: report.id, report_version: report.report_version,
-                links: [...links.values()],
-                comment: review.value.trim() || null,
-              }, 'POST');
-              notice(action === 'approve' ? '作業報告を承認しました' : '作業報告を差し戻しました');
-              if (revision === detailRevision) await Promise.all([showRecord(row.id), showList()]);
-            } catch (error) {
-              notice(error.message);
-              controls.forEach(control => { control.disabled = control.textContent === '報告を承認' && !report.changeset_ids.length; });
-            }
-          });
-          card.append(button);
-        }
-      }
-      list.append(card);
-    }
-  } catch (error) {
-    if (revision === detailRevision) list.textContent = error.message;
-  }
-}
-
 async function showRecord(id, scroll = false) {
   if (saving && scroll) return;
   const revision = ++detailRevision;
@@ -373,9 +279,6 @@ async function showRecord(id, scroll = false) {
   $('linked-request').hidden = !row.request_id;
   $('linked-request').href = './?request=' + row.request_id;
   $('linked-request').textContent = 'マッピング依頼 #' + row.request_id;
-  $('linked-osm').hidden = !row.osm_id;
-  $('linked-osm').href = `https://www.openstreetmap.org/${row.osm_type}/${row.osm_id}`;
-  $('linked-osm').textContent = `OSM ${row.osm_type}/${row.osm_id}`;
   for (const name of ['name', 'latitude', 'longitude', 'source_info']) fields[name].value = row[name];
   fields.tags.value = JSON.stringify(row.tags, null, 2);
   $('facility').disabled = row.status !== 'pending';
@@ -399,7 +302,7 @@ async function showRecord(id, scroll = false) {
   }
   showPoint();
   if (scroll) $('record').scrollIntoView({ block: 'start' });
-  await showMapperReports(row, revision, data.quest_candidates || []);
+
 }
 
 form.addEventListener('submit', async event => {
@@ -447,7 +350,6 @@ $('more').addEventListener('click', () => showList(true).catch(error => notice(e
     return;
   }
   csrf = me.csrf_token;
-  adminUserId = Number(me.user.id);
   const categories = $('quest-form').elements.category;
   for (const category of me.categories) categories.add(new Option(category, category));
   categories.value = '店舗・施設';

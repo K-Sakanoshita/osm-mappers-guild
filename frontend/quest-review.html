@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>作業報告の確認 | OSMマッパーズギルド</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
+<link rel="stylesheet" href="./style.css?v=20261203-4">
+<script defer src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
+<script defer src="./config.js"></script>
+<script defer src="./changeset-map.js?v=20261203-4"></script>
+<script defer src="./quest-review.js?v=20261203-4"></script>
+</head>
+<body class="quest-review-page">
+<header class="quest-review-header">
+  <a id="back-to-quest" href="./">‹ クエストへ</a>
+  <h1>作業報告の確認</h1>
+  <p id="quest-title" hidden></p>
+</header>
+<main id="quest-review" hidden>
+  <section class="quest-review-workspace" aria-label="作業報告の地図">
+    <div class="quest-review-toolbar">
+      <label>報告 <select id="review-report"></select></label>
+      <label>Changeset <select id="review-changeset"></select></label>
+    </div>
+    <div id="quest-review-map" aria-label="変更地物と候補の地図"></div>
+    <p id="review-map-status" role="status"></p>
+  </section>
+  <section class="quest-review-inspector" aria-labelledby="object-heading">
+    <div class="quest-object-heading">
+      <h2 id="object-heading">地物を選択</h2>
+      <button id="clear-review-object" type="button" class="btn btn-small" hidden>選択解除</button>
+    </div>
+    <p id="object-hint">地図の点や線、エリアをタップすると、地物の詳細を確認できます。</p>
+    <div id="object-choices"></div>
+    <div id="object-links" hidden>
+      <label for="local-id">紐づける施設</label>
+      <select id="local-id"></select>
+      <button id="stage-link" type="button" class="btn btn-primary" disabled>紐づけを追加</button>
+    </div>
+    <details id="object-tag-details" hidden>
+      <summary>選択した地物のタグ</summary>
+      <dl id="object-tags"></dl>
+    </details>
+    <div id="staged-links" hidden>
+      <h3>承認時に保存する紐づけ</h3>
+      <ul id="review-links"></ul>
+    </div>
+    <details id="reported-content">
+      <summary>報告内容と変更地物の一覧</summary>
+      <p id="report-comment"></p>
+      <a id="changeset-osm" target="_blank" rel="noopener">OpenStreetMap で Changeset を開く</a>
+      <ul id="changed-objects"></ul>
+    </details>
+  </section>
+</main>
+<p id="review-message" role="status" aria-live="polite"></p>
+<footer id="review-footer" hidden>
+  <details><summary>確認コメントを追加</summary>
+    <label>確認コメント（任意） <textarea id="review-comment" maxlength="2000" rows="2"></textarea></label>
+  </details>
+  <div class="quest-review-actions">
+    <button id="return-report" type="button" class="btn btn-danger">差し戻す</button>
+    <button id="approve-report" type="button" class="btn btn-primary">作業報告を承認</button>
+  </div>
+</footer>
+</body>
+</html>

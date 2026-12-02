@@ -569,8 +569,11 @@ check("quest report: cannot link a deleted object", current_review("approve", ch
 check("quest report: admin can reject for resubmission", current_review("request_changes", C, csrfC)[0] == 200)
 check("quest report: mapper can resubmit", report_quest([10])[0] == 200)
 check("quest report: cannot link an unrelated object", current_review("approve", osm_id="2")[0] == 422)
-s, d = call(A, "GET", admin_path)
-check("quest report: external ID available to admin", d["quest_candidates"][0]["external_id"] == "test-1", d)
+s, d = call(A, "GET", f"/requests/{published}")
+check("quest review: external ID is available in the quest only to authorized reviewers",
+      s == 200 and d["can_review"] and d["review_candidates"][0]["external_id"] == "test-1"
+      and call(anon, "GET", f"/requests/{published}")[1]["review_candidates"] == []
+      and call(B, "GET", f"/requests/{published}")[1]["review_candidates"] == [], d)
 check("quest report: admin approves selected OSM link", current_review("approve", C, csrfC)[0] == 200)
 s, d = call(B, "GET", owner_path, raw_headers=app)
 check("quest report: approval saves the administrator's link", s == 200 and d["submission"]["osm_id"] == "1"

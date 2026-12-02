@@ -336,6 +336,19 @@ function quest_facilities(PDO $db, int $requestId): array
         [$requestId, $requestId])->fetchAll();
 }
 
+function quest_review_candidates(PDO $db, int $requestId): array
+{
+    return submission_query($db, "SELECT id, name, source_app, external_id, latitude, longitude FROM submissions
+        WHERE (request_id = ? OR quest_request_id = ?) AND status = 'approved' AND external_id <> '' ORDER BY id",
+        [$requestId, $requestId])->fetchAll();
+}
+
+function can_review_request(array $config, ?array $viewer, array $request, array $facilities): bool
+{
+    if (!$viewer) return false;
+    return $facilities ? is_submission_admin($config, $viewer) : (int)$viewer['id'] === (int)$request['user_id'];
+}
+
 function fetch_changeset_xml(int $id): string
 {
     $curl = curl_init("https://api.openstreetmap.org/api/0.6/changeset/$id/download");
@@ -519,10 +532,7 @@ function route_submissions(PDO $db, array $config, string $method, string $route
             if ($admin) {
                 $result['history'] = submission_query($db, 'SELECT * FROM submission_events WHERE submission_id = ? ORDER BY id', [$id])->fetchAll();
                 $result['nearby'] = nearby_submissions($db, $row);
-                $requestId = $result['submission']['request_id'];
-                $result['quest_candidates'] = $requestId ? submission_query($db,
-                    'SELECT id, name, status, source_app, external_id FROM submissions
-                     WHERE request_id = ? OR quest_request_id = ? ORDER BY id', [$requestId, $requestId])->fetchAll() : [];
+
             }
             out($result);
         }
