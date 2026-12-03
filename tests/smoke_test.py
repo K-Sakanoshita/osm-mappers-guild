@@ -642,6 +642,13 @@ check("quest: stale record rolls back all changes", call(A, "POST", quest_path, 
 s, d = call(A, "POST", quest_path, quest, csrfA)
 check("quest: a single request is created for both facilities", s == 201 and d["submission_ids"] == [first_id, second_id], d)
 quest_id = d["request_id"]
+s, published_candidates = call(A, "GET", "/admin/submissions?status=published")
+check("quest history: includes active quest and completed linked candidate",
+      s == 200 and {row["id"] for row in published_candidates["submissions"]} >= {sid, first_id, second_id}
+      and all(row["request_id"] for row in published_candidates["submissions"]), published_candidates)
+check("quest history: published filter is admin-only",
+      call(B, "GET", "/submissions?status=published", raw_headers=app)[0] == 400)
+
 for item in quest["submissions"]:
     s, d = call(A, "GET", f"/admin/submissions/{item['id']}")
     check("quest: linked submission and audit", s == 200 and d["submission"]["request_id"] == quest_id
@@ -669,6 +676,85 @@ if s == 200 and d["nearby"]:
           and candidate["distance_m"] == 22 and "external_id" not in candidate, candidate)
 check("comparison: unavailable to non-admin",
       call(B, "GET", f"/admin/submissions/{center_id}")[0] == 403)
+
+# --- 認証不要の一括解決と永続対応
+lookup_path = "/submissions/resolve"
+def resolve(ids, source="machi-scrapbook", origin=app):
+    return call(client(), "POST", lookup_path, {"source_app": source, "external_ids": ids}, raw_headers=origin)
+
+check("resolve: external CORS preflight", call(client(), "OPTIONS", lookup_path, raw_headers=app)[0] == 204)
+check("resolve: disallowed origin", resolve(["anonymous-0"], origin=bad_origin)[0] == 403)
+check("resolve: unknown app", resolve(["anonymous-0"], "unknown")[0] == 400)
+for invalid_ids in [[], [""], ["local/abc"], ["x" * 129], [123], {"0": "id"}, ["a"] * 101]:
+    check(f"resolve: invalid external_ids ({str(invalid_ids)[:23]})", resolve(invalid_ids)[0] == 400)
+check("resolve: accepts 100 IDs, unknown and unconfirmed omitted",
+      resolve(["unknown-" + str(i) for i in range(99)] + ["anonymous-0"]) == (200, {"mappings": []}))
+
+# Verify the actual approval path writes several durable rows, including aliases.
+quest_report_data = {"changeset_ids": [10]}
+check("resolve: mapper joins candidate quest", call(B, "POST", f"/requests/{quest_id}/join", {}, csrfB)[0] == 200)
+check("resolve: mapper reports candidate quest", call(B, "POST", f"/requests/{quest_id}/report", quest_report_data, csrfB)[0] == 200)
+assignment = call(A, "GET", f"/requests/{quest_id}")[1]["assignments"][0]
+links = [{"submission_id": sid, "changeset_id": "10", "osm_type": "node", "osm_id": "1"}
+         for sid in [first_id, second_id]]
+check("resolve: approving one OSM object for two candidates succeeds", call(A, "POST", f"/requests/{quest_id}/review",
+      {"assignment_id": assignment["id"], "report_version": assignment["report_version"], "action": "approve", "links": links}, csrfA)[0] == 200)
+
+third_id = intake(external_id="third")[1]["submission_id"]
+check("resolve: distinct object can be confirmed", call(A, "PATCH", f"/admin/submissions/{third_id}",
+      dict(result, osm_type="way", osm_id="9007199254740993", action="complete", version=1), csrfA)[0] == 200)
+other_id = intake(source_app="other-app", external_id="anonymous-0")[1]["submission_id"]
+check("resolve: confirm same external ID in different app", call(A, "PATCH", f"/admin/submissions/{other_id}",
+      dict(result, osm_type="relation", action="complete", version=1), csrfA)[0] == 200)
+
+ids = ["anonymous-0", "anonymous-22", "third", "anonymous-0", "unknown", "compare-center"]
+raw = urllib.request.Request(BASE + lookup_path, data=json.dumps({"source_app": "machi-scrapbook", "external_ids": ids}).encode(),
+                            headers={"Content-Type": "application/json", **app})
+with client().open(raw) as response:
+    mappings = json.load(response)["mappings"]
+    check("resolve: anonymous request returns no cookie and is not cached",
+          response.status == 200 and response.headers.get("Set-Cookie") is None
+          and response.headers.get("Cache-Control") == "no-store")
+expected_mappings = [
+    {"external_id": external, "osm_type": kind, "osm_id": osm_id, "version": "1"}
+    for external, kind, osm_id in [("anonymous-0", "node", "1"), ("anonymous-22", "node", "1"), ("third", "way", "9007199254740993")]
+]
+check("resolve: aliases, distinct object, duplicate collapse and only public fields", mappings == expected_mappings, mappings)
+check("resolve: repeated lookup is stable", resolve(ids) == (200, {"mappings": expected_mappings}))
+check("resolve: sources are isolated", resolve(["anonymous-0"], "other-app", {"Origin": "https://other.example"})[1]["mappings"]
+      == [{"external_id": "anonymous-0", "osm_type": "relation", "osm_id": "1", "version": "1"}])
+
+admin_mapping = "/admin/submissions/mapping"
+correction = {"source_app": "machi-scrapbook", "external_id": "anonymous-0", "version": "1",
+              "action": "correct", "osm_type": "way", "osm_id": "1", "reason": "正しい地物を確認"}
+check("resolve: correction requires administrator and CSRF",
+      call(B, "PATCH", admin_mapping, correction, csrfB)[0] == 403
+      and call(A, "PATCH", admin_mapping, correction)[0] == 403)
+s, d = call(A, "PATCH", admin_mapping, correction, csrfA)
+check("resolve: correction is visible through original ID", s == 200 and d["mapping"]["version"] == "2"
+      and resolve(["anonymous-0"])[1]["mappings"] == [dict(expected_mappings[0], osm_type="way", version="2")], d)
+check("resolve: stale revision cannot overwrite correction", call(A, "PATCH", admin_mapping, correction, csrfA)[0] == 409)
+invalidation = dict(correction, version="2", action="invalidate")
+check("resolve: invalidation removes only the affected mapping from public results",
+      call(A, "PATCH", admin_mapping, invalidation, csrfA)[0] == 200
+      and resolve(ids)[1]["mappings"] == expected_mappings[1:])
+check("resolve: authorized reconfirmation resumes from previous version",
+      call(A, "PATCH", admin_mapping, dict(correction, version="3"), csrfA)[1]["mapping"]["version"] == "4")
+
+with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
+    db.execute("PRAGMA foreign_keys=ON")
+    db.execute("DELETE FROM submission_events WHERE submission_id=?", (first_id,))
+    db.execute("DELETE FROM submissions WHERE id=?", (first_id,))
+    db.commit()
+    restored = sqlite3.connect(":memory:")
+    db.backup(restored)
+    check("resolve: restored database preserves revisions independently of original candidate",
+          restored.execute("SELECT version FROM submission_mapping_history WHERE source_app=? AND external_id=? ORDER BY version",
+                           ("machi-scrapbook", "anonymous-0")).fetchall() == [(1,), (2,), (3,), (4,)])
+    restored.close()
+check("resolve: original ID resolves after source removal",
+      resolve(["anonymous-0"])[1]["mappings"] == [dict(expected_mappings[0], osm_type="way", version="4")])
+check("resolve: retry after source removal returns original receipt", intake() == (200, {"submission_id": first_id}))
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

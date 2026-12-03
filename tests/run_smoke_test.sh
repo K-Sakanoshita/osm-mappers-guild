@@ -16,12 +16,12 @@ mkdir -p "$test_dir/www/api" "$test_dir/sessions"
 cp api/index.php api/submission-handlers.php "$test_dir/www/api/"
 # Replace only the upstream transport in the temporary API copy. The tests
 # exercise the result validation and transitions without depending on OSM.
-sed -i 's/\[\$code, \$data\] = http_get_json("https:\/\/api.openstreetmap.org\/api\/0.6\/\$type\/\$id.json");/[$code, $data] = match ($id) { 1 => [200, ["elements" => [["type" => $type, "id" => $id]]]], 2 => [410, []], default => [503, []] };/' "$test_dir/www/api/submission-handlers.php"
+sed -i 's/\[\$code, \$data\] = http_get_json("https:\/\/api.openstreetmap.org\/api\/0.6\/\$type\/\$id.json");/[$code, $data] = match ($id) { 1, 9007199254740993 => [200, ["elements" => [["type" => $type, "id" => $id]]]], 2 => [410, []], default => [503, []] };/' "$test_dir/www/api/submission-handlers.php"
 if ! grep -Fq 'match ($id)' "$test_dir/www/api/submission-handlers.php"; then
     echo "OSM transport fixture could not be installed" >&2
     exit 1
 fi
-sed -i '/curl_init("https:\/\/api.openstreetmap.org\/api\/0.6\/changeset\/\$id\/download")/i\    return match ($id) { 9 => \x27<osmChange><delete><node id="2" version="2"/></delete></osmChange>\x27, 10 => \x27<osmChange><create><node id="1" version="1"/></create></osmChange>\x27, default => \x27<osmChange/>\x27 };' "$test_dir/www/api/submission-handlers.php"
+sed -i '/curl_init("https:\/\/api.openstreetmap.org\/api\/0.6\/changeset\/\$id\/download")/i\    return match ($id) { 9 => \x27<osmChange><delete><node id="2" version="2"/></delete></osmChange>\x27, 10 => \x27<osmChange><create><node id="1" version="1"/><way id="9007199254740993" version="1"/></create></osmChange>\x27, default => \x27<osmChange/>\x27 };' "$test_dir/www/api/submission-handlers.php"
 cat > "$test_dir/www/api/config.php" <<'PHP'
 <?php
 return [
@@ -34,6 +34,7 @@ return [
     'osm_client_id' => 'test-client',
     'submission_admin_osm_ids' => [1001, 3003],
     'submission_apps' => [
+        'other-app' => ['origin' => 'https://other.example'],
         'machi-scrapbook' => [
             'origin' => 'https://machi-scrapbook.openacrossbase.net',
             'return_url' => 'https://machi-scrapbook.openacrossbase.net/',

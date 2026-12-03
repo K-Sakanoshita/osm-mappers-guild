@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>施設IDの対応管理 | OSMマッパーズギルド</title>
+<link rel="stylesheet" href="./style.css">
+<script defer src="./config.js"></script>
+<script defer src="./mapping-admin.js"></script>
+</head>
+<body>
+<header class="app-header">
+  <div class="brand"><h1>施設IDの対応管理</h1></div>
+  <a href="./">ギルドへ戻る</a>
+</header>
+<main class="submission-review">
+  <p id="mapping-message" role="status"></p>
+  <form id="mapping-lookup" hidden>
+    <fieldset>
+      <legend>対応を検索</legend>
+      <label>連携アプリ <input name="source_app" value="machi-scrapbook" required></label>
+      <label>ローカル ID <input name="external_id" maxlength="128" required></label>
+      <button class="btn" type="submit">検索</button>
+    </fieldset>
+  </form>
+  <form id="mapping-edit" hidden>
+    <fieldset>
+      <legend>照会結果を更新</legend>
+      <p id="mapping-id"></p>
+      <p>現在の対応 <a id="current-osm" target="_blank" rel="noopener"></a></p>
+      <label>変更内容
+        <select name="action"><option value="correct">OSM ID を訂正</option><option value="invalidate">対応を無効化</option></select>
+      </label>
+      <div id="mapping-target">
+        <label>OSM地物の種類
+          <select name="osm_type"><option>node</option><option>way</option><option>relation</option></select>
+        </label>
+        <label>OSM ID <input name="osm_id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+      </div>
+      <label>変更理由 <textarea name="reason" maxlength="2000" rows="3" required></textarea></label>
+      <button class="btn btn-primary" type="submit">対応を更新</button>
+    </fieldset>
+  </form>
+</main>
+</body>
+</html>

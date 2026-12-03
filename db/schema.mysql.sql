@@ -121,3 +121,25 @@ CREATE TABLE IF NOT EXISTS submission_events (
   FOREIGN KEY (submission_id) REFERENCES submissions(id),
   FOREIGN KEY (actor_user_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS submission_mappings (
+  source_app VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  external_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  receipt_id BIGINT NOT NULL,
+  osm_type VARCHAR(8),
+  osm_id BIGINT,
+  version BIGINT NOT NULL,
+  PRIMARY KEY (source_app, external_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS submission_mapping_history (
+  source_app VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  external_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  version BIGINT NOT NULL,
+  osm_type VARCHAR(8),
+  osm_id BIGINT,
+  actor_user_id BIGINT,
+  reason TEXT,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (source_app, external_id, version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -85,6 +85,13 @@ function renderSelection() {
 
 function addQueueRow(row) {
   const li = appendItem($('items'), `#${row.id} ${row.name}（${labels[row.status]}）`, row.id);
+  if (row.request_id) {
+    const link = document.createElement('a');
+    link.className = 'btn btn-small';
+    link.href = './?request=' + row.request_id;
+    link.textContent = 'クエスト #' + row.request_id + ' を開く';
+    li.append(' ', link);
+  }
   if (row.status !== 'pending') {
     selection.delete(row.id);
     return;
@@ -155,7 +162,9 @@ async function showList(more = false) {
     $('more').hidden = !nextBefore;
     for (const row of data.submissions) addQueueRow(row);
     renderSelection();
-    if (!more && !data.submissions.length) appendItem($('items'), '該当する候補はありません');
+    if (!more && !data.submissions.length) {
+      appendItem($('items'), $('status').value === 'published' ? '作成済みのクエストはありません' : '該当する候補はありません');
+    }
   } catch (error) {
     if (revision !== listRevision) return;
     $('more').hidden = !more;

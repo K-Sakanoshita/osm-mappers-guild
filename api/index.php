@@ -54,7 +54,7 @@ $route = '/' . trim($route, '/');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 if ($externalOrigin) {
-    $publicSubmissionRoute = preg_match('#^/submissions(?:/intake|/[1-9][0-9]*)?$#D', $route);
+    $publicSubmissionRoute = preg_match('#^/submissions(?:/intake|/resolve|/[1-9][0-9]*)?$#D', $route);
     if (!$publicSubmissionRoute && !($route === '/me' && in_array($method, ['GET', 'OPTIONS'], true))) {
         fail(403, 'このオリジンで利用できるAPIではありません');
     }
@@ -67,7 +67,7 @@ if ($externalOrigin) {
 }
 
 // セッション（クロスオリジン運用を想定し SameSite は設定値に従う）
-if ($route !== '/submissions/intake') {
+if (!in_array($route, ['/submissions/intake', '/submissions/resolve'], true)) {
     $samesite = $config['cookie_samesite'] ?? 'Lax';
     session_set_cookie_params([
         'lifetime' => 0,
@@ -118,17 +118,18 @@ function now(): string
     return date('Y-m-d H:i:s');
 }
 
-function body_json(): array
+function body_json(int $limit = 1024 * 1024, bool $requireObject = false): array
 {
-    $raw = file_get_contents('php://input');
+    $raw = file_get_contents('php://input', false, null, 0, $limit + 1);
+    if ($raw !== false && strlen($raw) > $limit) {
+        fail(413, 'リクエストが大きすぎます');
+    }
     if ($raw === false || trim($raw) === '') {
         return [];
     }
-    if (strlen($raw) > 1024 * 1024) {
-        fail(413, 'リクエストが大きすぎます');
-    }
-    $data = json_decode($raw, true);
-    if (!is_array($data)) {
+    $data = json_decode($raw, !$requireObject);
+    if ($requireObject && $data instanceof stdClass) return (array)$data;
+    if ($requireObject || !is_array($data)) {
         fail(400, 'JSONの形式が正しくありません');
     }
     return $data;

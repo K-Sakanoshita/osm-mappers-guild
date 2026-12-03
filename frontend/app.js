@@ -89,10 +89,8 @@ const map = new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl(), 'top-right');
 const rangePickClicks = new WeakSet();
-let mapReady = false;
 
 map.on('load', () => {
-  mapReady = true;
   map.addSource('pick', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({
     id: 'pick-fill', type: 'fill', source: 'pick',
@@ -852,6 +850,11 @@ async function loadMe() {
       submissions.hidden = !data.submission_admin;
       submissions.onclick = () => { location.href = './submissions.html'; };
     }
+    const mappings = $('btn-mappings');
+    if (mappings) {
+      mappings.hidden = !data.submission_admin;
+      mappings.onclick = () => { location.href = './mapping-admin.html'; };
+    }
     state.categories = data.categories || [];
     const catSel = $('filter-category');
     catSel.innerHTML = '<option value="">すべて</option>' +
@@ -923,6 +926,7 @@ async function logout() {
     state.me = null;
     const submissions = $('btn-submissions');
     if (submissions) submissions.hidden = true;
+    if ($('btn-mappings')) $('btn-mappings').hidden = true;
     state.filterMode = 'all';
     renderAuth();
     closePanel();
@@ -963,6 +967,5 @@ loadMe().then(() => {
   if (!search) return;
   const id = new URLSearchParams(search).get('request');
   if (!id || !/^[1-9][0-9]*$/.test(id)) return;
-  if (mapReady) openDetail(id);
-  else map.once('load', () => openDetail(id));
+  openDetail(id);
 });

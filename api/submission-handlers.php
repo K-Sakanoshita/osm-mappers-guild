@@ -136,6 +136,108 @@ function create_submission(PDO $db, int $userId, array $config, string $origin):
     out(['submission' => present_submission($row, false)], 201);
 }
 
+function external_submission_id($value): bool
+{
+    return is_string($value) && preg_match('/\A[A-Za-z0-9_.:-]{1,128}\z/', $value) === 1;
+}
+
+function mapping_source(array $config, $app): string
+{
+    if (!is_string($app) || !isset($config['submission_apps'][$app])) {
+        fail(400, '未登録の source_app です');
+    }
+    return $app;
+}
+
+function present_mapping(array $row): array
+{
+    return ['external_id' => $row['external_id'], 'osm_type' => $row['osm_type'],
+        'osm_id' => isset($row['osm_id']) ? (string)$row['osm_id'] : null, 'version' => (string)$row['version']];
+}
+
+function resolve_submissions(PDO $db, array $config): void
+{
+    $body = body_json(16384, true);
+    $app = mapping_source($config, $body['source_app'] ?? null);
+    $ids = $body['external_ids'] ?? null;
+    if (array_diff(array_keys($body), ['source_app', 'external_ids'])
+        || !is_array($ids) || !array_is_list($ids) || !$ids || count($ids) > 100) {
+        fail(400, 'external_ids を1〜100件指定してください');
+    }
+    foreach ($ids as $id) {
+        if (!external_submission_id($id)) fail(400, 'external_ids に不正なIDがあります');
+    }
+    $ids = array_values(array_unique($ids, SORT_STRING));
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $rows = submission_query($db, "SELECT external_id, osm_type, osm_id, version FROM submission_mappings
+        WHERE source_app = ? AND external_id IN ($placeholders)
+            AND osm_type IN ('node','way','relation') AND osm_id > 0", [$app, ...$ids])->fetchAll();
+    $mappings = array_column($rows, null, 'external_id');
+    $result = [];
+    foreach ($ids as $id) {
+        if (isset($mappings[$id])) $result[] = present_mapping($mappings[$id]);
+    }
+    out(['mappings' => $result]);
+}
+
+function log_mapping(PDO $db, string $app, string $external, int $version, ?string $type,
+    ?int $osmId, int $actor, ?string $reason): void
+{
+    submission_query($db, 'INSERT INTO submission_mapping_history
+        (source_app, external_id, version, osm_type, osm_id, actor_user_id, reason, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$app, $external, $version, $type, $osmId, $actor, $reason, now()]);
+}
+
+function save_anonymous_mapping(PDO $db, array $row, string $type, int $osmId, int $actor, ?string $comment): void
+{
+    $external = $row['anonymous_external_id'];
+    if ($external === null) return;
+    submission_query($db, 'INSERT INTO submission_mappings
+        (source_app, external_id, receipt_id, osm_type, osm_id, version) VALUES (?, ?, ?, ?, ?, 1)',
+        [$row['source_app'], $external, $row['id'], $type, $osmId]);
+    log_mapping($db, $row['source_app'], $external, 1, $type, $osmId, $actor, $comment);
+}
+
+function admin_submission_mapping(PDO $db, array $config, int $actor, string $method): void
+{
+    $body = $method === 'GET' ? $_GET : body_json(16384);
+    $app = mapping_source($config, $body['source_app'] ?? null);
+    $id = $body['external_id'] ?? null;
+    if (!external_submission_id($id)) fail(400, 'external_id が不正です');
+    $row = submission_query($db, 'SELECT external_id, osm_type, osm_id, version FROM submission_mappings
+        WHERE source_app = ? AND external_id = ?', [$app, $id])->fetch();
+    if (!$row) fail(404, '確定済みの対応が見つかりません');
+    if ($method === 'GET') out(['mapping' => present_mapping($row)]);
+    $version = submission_id($body['version'] ?? null);
+    if (!$version || (string)$version !== (string)$row['version']) {
+        fail(409, '対応が更新されました。再読み込みしてください');
+    }
+    $reason = $body['reason'] ?? null;
+    $action = $body['action'] ?? null;
+    if (!valid_text($reason, 1, 2000) || !in_array($action, ['correct', 'invalidate'], true)) {
+        fail(400, '訂正または無効化の理由を入力してください');
+    }
+    $type = $osmId = null;
+    if ($action === 'correct') {
+        $type = $body['osm_type'] ?? null;
+        $osmId = submission_id($body['osm_id'] ?? null);
+        if (!in_array($type, ['node', 'way', 'relation'], true) || !$osmId) fail(400, 'OSM型とIDを指定してください');
+        submission_osm_element($type, $osmId);
+    }
+    $db->beginTransaction();
+    $updated = submission_query($db, 'UPDATE submission_mappings SET osm_type = ?, osm_id = ?, version = version + 1
+        WHERE source_app = ? AND external_id = ? AND version = ?', [$type, $osmId, $app, $id, $version]);
+    if ($updated->rowCount() !== 1) {
+        $db->rollBack();
+        fail(409, '対応が更新されました。再読み込みしてください');
+    }
+    log_mapping($db, $app, $id, $version + 1, $type, $osmId, $actor, trim($reason));
+    submission_query($db, "UPDATE submissions SET osm_type = ?, osm_id = ?, changeset_id = NULL, version = version + 1, updated_at = ?
+        WHERE source_app = ? AND anonymous_external_id = ? AND status = 'completed'", [$type, $osmId, now(), $app, $id]);
+    $db->commit();
+    out(['mapping' => present_mapping(['external_id' => $id, 'osm_type' => $type, 'osm_id' => $osmId, 'version' => $version + 1])]);
+}
+
 function receive_anonymous_submission(PDO $db): void
 {
     header('X-Robots-Tag: noindex, nofollow');
@@ -158,6 +260,9 @@ function receive_anonymous_submission(PDO $db): void
     $tags = $query['tags'] ?? null;
     $query['tags'] = is_string($tags) ? json_decode($tags, true) : null;
     $fields = submission_payload($query, ['source_app', 'external_id', 'publish_consent']);
+    $receipt = submission_query($db, 'SELECT receipt_id FROM submission_mappings WHERE source_app = ? AND external_id = ?',
+        [$app, $external])->fetchColumn();
+    if ($receipt !== false) out(['submission_id' => (int)$receipt]);
     $conflict = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
         ? 'ON CONFLICT(source_app, anonymous_external_id) DO NOTHING'
         : 'ON DUPLICATE KEY UPDATE id = id';
@@ -324,6 +429,7 @@ function change_submission(PDO $db, int $userId, array $row, bool $admin): void
         $requestId = publish_submission_request($db, $userId, $fields);
         submission_query($db, 'UPDATE submissions SET request_id = ? WHERE id = ?', [$requestId, $id]);
     }
+    if ($action === 'complete') save_anonymous_mapping($db, $row, $osmType, $osmId, $userId, $comment);
     log_submission($db, $id, $userId, $action, $comment);
     $result = submission_query($db, 'SELECT * FROM submissions WHERE id = ?', [$id])->fetch();
     $db->commit();
@@ -415,6 +521,8 @@ function record_quest_results(PDO $db, int $requestId, int $actor, array $links,
             $db->rollBack();
             fail(409, '候補の状態が変わりました。画面を開き直してください');
         }
+        $candidate = submission_query($db, 'SELECT id, source_app, anonymous_external_id FROM submissions WHERE id = ?', [$id])->fetch();
+        save_anonymous_mapping($db, $candidate, $type, $osmId, $actor, $comment);
         log_submission($db, $id, $actor, 'complete', $comment);
     }
 }
@@ -462,6 +570,14 @@ function route_submissions(PDO $db, array $config, string $method, string $route
         fail(403, '許可されていないオリジンです');
     }
 
+    if ($route === '/submissions/resolve') {
+        if ($method !== 'POST') {
+            header('Allow: POST, OPTIONS');
+            fail(405, 'POSTで照会してください');
+        }
+        resolve_submissions($db, $config);
+    }
+
     if ($route === '/submissions/intake') {
         if ($method !== 'GET') {
             header('Allow: GET, OPTIONS');
@@ -477,6 +593,9 @@ function route_submissions(PDO $db, array $config, string $method, string $route
     }
     if ($method !== 'GET') {
         require_csrf();
+    }
+    if ($route === '/admin/submissions/mapping' && in_array($method, ['GET', 'PATCH'], true)) {
+        admin_submission_mapping($db, $config, $userId, $method);
     }
     if ($route === '/admin/submissions/quest' && $method === 'POST') {
         create_submission_quest($db, $userId);
@@ -504,7 +623,9 @@ function route_submissions(PDO $db, array $config, string $method, string $route
             $params[] = $before;
         }
         $status = $_GET['status'] ?? null;
-        if ($status !== null) {
+        if ($admin && $status === 'published') {
+            $where .= ' AND (request_id IS NOT NULL OR quest_request_id IS NOT NULL)';
+        } elseif ($status !== null) {
             if (!in_array($status, ['pending', 'returned', 'rejected', 'approved', 'completed', 'cancelled'], true)) {
                 fail(400, 'status が不正です');
             }

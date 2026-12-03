@@ -27,7 +27,46 @@ if (!response.ok) throw new Error((await response.json()).error);
 const { submission_id } = await response.json();
 ```
 
-緯度経度・施設名・タグ・情報源の入力制約は下記の JSON API と同じです。ここでの `tags` は JSON オブジェクトを文字列化して URL エンコードした値です。新規受付は 201、同じ申請の再送は 200、不正な入力は 400、許可外オリジンは 403 です。応答は `{"submission_id":123}` で、匿名の受付 ID から申請詳細や審査結果を取得することはできません。
+緯度経度・施設名・タグ・情報源の入力制約は下記の JSON API と同じです。ここでの `tags` は JSON オブジェクトを文字列化して URL エンコードした値です。新規受付は 201、同じ申請の再送は 200、不正な入力は 400、許可外オリジンは 403 です。応答は `{"submission_id":123}` で、匿名で確定済みの OSM 対応を取得するには、受付 ID ではなく元の外部 ID で下記の一括照会を使います。
+
+## 外部ローカル ID の一括照会
+
+`POST https://guild-api.openacrossbase.net/api/submissions/resolve` は、確定済みの OSM 対応を照会する参照専用 API です。ログイン、Cookie、CSRF、API キー、受付 ID は不要です。ブラウザでは通常どおり許可済みのオリジンから `credentials: 'omit'` で呼び出せます。
+
+```json
+{
+  "source_app": "machi-scrapbook",
+  "external_ids": ["UUID-A", "UUID-B", "UUID-C", "UUID-D"]
+}
+```
+
+`Content-Type: application/json` を指定し、設定済みの `source_app` と、受付時の `external_id` を配列で1〜100件送ります。`local/` は付けません。ID の長さは1〜128文字、使用可能な文字は英数字と `_.:-` です。件数は重複除去前で判定し、同じ ID は初出順で1件にまとめます。本文の上限は16 KiBです。
+
+成功時は 200 で、照会したうち確定済みの対応だけを返します。
+
+```json
+{
+  "mappings": [
+    {"external_id": "UUID-A", "osm_type": "node", "osm_id": "123456789", "version": "1"},
+    {"external_id": "UUID-B", "osm_type": "node", "osm_id": "123456789", "version": "1"},
+    {"external_id": "UUID-C", "osm_type": "way", "osm_id": "987654321", "version": "2"}
+  ]
+}
+```
+
+`osm_type` は `node`、`way`、`relation` のいずれかです。`osm_id` と `version` は正の十進文字列です。版は初回確定で `"1"`、訂正・無効化のたびに同じ `source_app + external_id` 内で増加します。順序比較は数値として行います（JavaScript は `BigInt` など）。異なる ID が同じ OSM 地物を参照できます。
+
+未確定、不明、取消、却下、無効化された ID は応答に含めません。全件が対象外の場合は `{"mappings":[]}` です。**結果の欠落は削除や巻き戻しの指示ではありません。** クライアントは保持済みのデータを維持し、同じ元 ID に対する新しい版の正しい結果を受け取ったときだけ対応を更新します。無効化の有無は公開照会から区別できません。応答には上記4項目だけを含め、`Cache-Control: no-store` を付けます。外部 ID は公開冊子にも載るため、秘密や本人確認として扱いません。
+
+不正な JSON・未登録アプリ・ID の形式や件数違反は 400、許可外オリジンは 403、メソッド違反は 405、本文上限超過は 413 です。
+
+### 管理者による訂正・無効化
+
+ギルドのアカウントメニューから「施設IDの対応管理」を開き、連携アプリと元のローカル ID で検索します。訂正時は新しい OSM 地物を指定し、変更理由を入力します。無効化した対応を再確定すると、同じ ID で前回より新しい版を照会できます。変更は履歴に残ります。
+
+管理者 API は `GET /admin/submissions/mapping?source_app=…&external_id=…` と `PATCH /admin/submissions/mapping` です。変更には管理者セッションと CSRF トークンが必要です。PATCH に `source_app`、`external_id`、現在の `version`、`action`（`correct` または `invalidate`）、`reason` を送ります。訂正時は `osm_type` と `osm_id` も必須です。古い版を送ると 409 を返すので再照会します。
+
+対応と変更履歴を候補原文から独立した `submission_mappings` と `submission_mapping_history` に期限を設けず保存します。元の受付 ID は再送の重複防止用に内部で保持します。候補原文を整理するときも、これら2テーブルを保持し、バックアップと復元の対象に含めてください。
 
 ## アカウント付きの既存 API
 
@@ -92,7 +131,7 @@ PATCH は現在の `version` と `action` を送ります。申請者の `resubm
 
 ### マッパーの作業報告と管理者の確認
 
-クエスト公開後、参加マッパーは作業報告で Changeset ID を指定します。候補管理はクエストの作成までです。依頼の詳細にある「地図で作業報告を確認」を開き、地物の追加・変更・削除とタグを確認します。候補のローカル ID がある場合は、地図上の地物をタップし、紫の候補マーカーかメニューから紐づけ先を選べます。通常の依頼も同じ画面で確認します。地図に位置を出せない地物は、下の一覧から確認できます。削除された地物は紐づけできません。
+クエスト公開後、参加マッパーは作業報告で Changeset ID を指定します。候補管理はクエストの作成までです。作成済みのクエストを探す場合は、候補管理の「クエスト作成済み」からクエストを開きます。依頼の詳細にある「地図で作業報告を確認」を開き、地物の追加・変更・削除とタグを確認します。候補のローカル ID がある場合は、地図上の地物をタップし、紫の候補マーカーかメニューから紐づけ先を選べます。通常の依頼も同じ画面で確認します。地図に位置を出せない地物は、下の一覧から確認できます。削除された地物は紐づけできません。
 
 施設のローカル ID は候補受付時に送信システムが指定した `external_id` です。紐づけは報告の承認時に保存されます。管理者は複数の Changeset から選んだ紐づけをまとめて承認できます。問題がある報告はマッパーに差し戻します。
 
@@ -115,7 +154,7 @@ API で作成する場合は、管理者のセッションと CSRF トークン�
 
 ## 配置と確認
 
-1. DB をバックアップし、既存環境では `db/migrations/004_submissions.mysql.sql` を適用します。SQLite は同名の `.sqlite.sql` を使用します。新規環境は更新済みのスキーマから初期化できます。本番 MySQL で `SHOW COLUMNS FROM requests LIKE 'registration_closed'` が結果を返さない場合は、API 配置前に `db/migrations/005_registration_closed.mysql.sql` も適用します。これは既存の参加受付締め切り機能に必要な列です。すでに施設申請を導入済みの環境も含め、匿名受付とクエストを使用するには API 配置前に `006_anonymous_and_quests.mysql.sql` を一度適用します。SQLite では同名の `.sqlite.sql` を使用します。
+1. DB をバックアップし、既存環境では `db/migrations/004_submissions.mysql.sql` を適用します。SQLite は同名の `.sqlite.sql` を使用します。新規環境は更新済みのスキーマから初期化できます。本番 MySQL で `SHOW COLUMNS FROM requests LIKE 'registration_closed'` が結果を返さない場合は、API 配置前に `db/migrations/005_registration_closed.mysql.sql` も適用します。これは既存の参加受付締め切り機能に必要な列です。すでに施設申請を導入済みの環境も含め、匿名受付とクエストを使用するには API 配置前に `006_anonymous_and_quests.mysql.sql` を一度適用します。SQLite では同名の `.sqlite.sql` を使用します。続けて `007_submission_mappings.mysql.sql`（SQLite は `.sqlite.sql`）を適用し、既存の確定済み匿名対応をコピーしてから API を配置します。
 2. さくら側に `api/submission-handlers.php`、`api/index.php`、`api/.htaccess` を配置し、稼働中の非公開 `config.php` にサンプルの `submission_apps` を追加します。`submission_admin_osm_ids` には運用者の OSM 数値 ID を整数で設定します。ギルドの `frontend_origins`、Worker の API URL、OSM OAuth の登録と Cookie 設定は同一サイト構成を使用します。
 3. API を確認してからギルドのフロントエンドを公開します。外部アプリの画面実装と公開は外部アプリ側で行います。
 4. まちのスクラップブックの連携処理から候補を送信し、受付 ID が返ることを確認します。ギルド管理者が候補を選んでクエストを公開し、対象施設を確認した後に OSM 地物の ID を記録します。
