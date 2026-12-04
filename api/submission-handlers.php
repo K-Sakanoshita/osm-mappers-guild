@@ -577,6 +577,13 @@ function nearby_submissions(PDO $db, array $row): array
     return $rows;
 }
 
+function is_local_submission_origin(string $origin, string $route): bool
+{
+    return in_array($route, ['/submissions/intake', '/submissions/resolve'], true)
+        && preg_match('#\Ahttps?://(?:localhost|127\.0\.0\.1)(?::([1-9][0-9]{0,4}))?\z#', $origin, $match)
+        && (!isset($match[1]) || (int)$match[1] <= 65535);
+}
+
 function route_submissions(PDO $db, array $config, string $method, string $route): void
 {
     header('Cache-Control: no-store');
@@ -584,7 +591,7 @@ function route_submissions(PDO $db, array $config, string $method, string $route
     $admin = str_starts_with($route, '/admin/');
     $guildOrigins = $config['frontend_origins'] ?? [];
     $origins = $admin ? $guildOrigins : array_merge($guildOrigins, all_submission_app_origins($config));
-    if ($origin !== '' && !in_array($origin, $origins, true)) {
+    if ($origin !== '' && !in_array($origin, $origins, true) && !is_local_submission_origin($origin, $route)) {
         fail(403, '許可されていないオリジンです');
     }
 

@@ -612,8 +612,8 @@ anonymous_data = dict(payload, external_id="anonymous-0", publish_consent="1",
 def intake(**overrides):
     return call(anon, "GET", "/submissions/intake?" + urlencode(dict(anonymous_data, **overrides)), raw_headers=app)
 
-for host in ["localhost", "127.0.0.1"]:
-    headers = {"Origin": f"http://{host}:5173"}
+for host, port in [("localhost", 5174), ("127.0.0.1", 65535)]:
+    headers = {"Origin": f"http://{host}:{port}"}
     query = urlencode(dict(anonymous_data, source_app="machi-scrapbook", external_id=f"local-cors-{host}", latitude="10"))
     request = urllib.request.Request(BASE + "/submissions/intake?" + query, headers=headers)
     with client().open(request) as response:
@@ -625,6 +625,10 @@ for host in ["localhost", "127.0.0.1"]:
           call(client(), "OPTIONS", "/submissions/resolve", raw_headers=headers)[0] == 204
           and call(client(), "POST", "/submissions/resolve",
                    {"source_app": "machi-scrapbook", "external_ids": ["unknown"]}, raw_headers=headers)[0] == 200)
+
+for invalid_origin in ["http://localhost.example:5174", "http://127.0.0.1:65536"]:
+    check("local CORS: rejects " + invalid_origin,
+          call(client(), "GET", "/submissions/intake", raw_headers={"Origin": invalid_origin})[0] == 403)
 
 s, d = intake()
 check("intake: no login or CSRF required", s == 201 and isinstance(d.get("submission_id"), int), d)

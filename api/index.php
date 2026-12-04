@@ -25,23 +25,6 @@ require_once __DIR__ . '/submission-handlers.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Vary: Origin');
 
-// CORS: 許可オリジンからの credentialed リクエストのみ通す
-$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-$allowedOrigins = array_merge($config['frontend_origins'] ?? [], all_submission_app_origins($config));
-$externalOrigin = $origin !== '' && in_array($origin, $allowedOrigins, true)
-    && !in_array($origin, $config['frontend_origins'] ?? [], true);
-if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
-    header('Access-Control-Allow-Origin: ' . $origin);
-    header('Access-Control-Allow-Credentials: true');
-    if (!$externalOrigin && ($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
-        header('Access-Control-Allow-Methods: GET, POST, PATCH, OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token');
-        header('Access-Control-Max-Age: 86400');
-        http_response_code(204);
-        exit;
-    }
-}
-
 $uriPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $script = $_SERVER['SCRIPT_NAME'] ?? '/index.php';
 if (str_starts_with($uriPath, $script)) {
@@ -52,6 +35,31 @@ if (str_starts_with($uriPath, $script)) {
 }
 $route = '/' . trim($route, '/');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+// CORS: 許可オリジンからの credentialed リクエストのみ通す
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+$allowedOrigins = array_merge($config['frontend_origins'] ?? [], all_submission_app_origins($config));
+$localSubmissionOrigin = is_local_submission_origin($origin, $route);
+$externalOrigin = $origin !== '' && in_array($origin, $allowedOrigins, true)
+    && !in_array($origin, $config['frontend_origins'] ?? [], true);
+if ($localSubmissionOrigin || ($origin !== '' && in_array($origin, $allowedOrigins, true))) {
+    header('Access-Control-Allow-Origin: ' . $origin);
+    if (!$localSubmissionOrigin) header('Access-Control-Allow-Credentials: true');
+    if (!$localSubmissionOrigin && !$externalOrigin && ($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+        header('Access-Control-Allow-Methods: GET, POST, PATCH, OPTIONS');
+        header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token');
+        header('Access-Control-Max-Age: 86400');
+        http_response_code(204);
+        exit;
+    }
+}
+
+if ($localSubmissionOrigin && $method === 'OPTIONS') {
+    header('Access-Control-Allow-Methods: ' . ($route === '/submissions/intake' ? 'GET' : 'POST') . ', OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type');
+    http_response_code(204);
+    exit;
+}
 
 if ($externalOrigin) {
     $publicSubmissionRoute = preg_match('#^/submissions(?:/intake|/resolve|/[1-9][0-9]*)?$#D', $route);
