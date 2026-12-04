@@ -103,6 +103,24 @@ function enforce_submission_rate(PDO $db, int $userId): void
     }
 }
 
+// アプリの許可オリジン一覧を返す。設定の 'origin' は文字列でも配列でもよい
+// （本番オリジンに加えてローカル開発環境のオリジンを許可するため）。
+function submission_app_origins(array $settings): array
+{
+    $origin = $settings['origin'] ?? [];
+    return is_array($origin) ? array_values($origin) : [$origin];
+}
+
+// 全アプリ分の許可オリジンを平らな一覧で返す。
+function all_submission_app_origins(array $config): array
+{
+    $origins = [];
+    foreach ($config['submission_apps'] ?? [] as $settings) {
+        $origins = array_merge($origins, submission_app_origins($settings));
+    }
+    return $origins;
+}
+
 function create_submission(PDO $db, int $userId, array $config, string $origin): void
 {
     $body = body_json();
@@ -110,7 +128,7 @@ function create_submission(PDO $db, int $userId, array $config, string $origin):
     $app = $body['source_app'] ?? null;
     $external = $body['external_id'] ?? null;
     if (!is_string($app) || !preg_match('/\A[a-z0-9_-]{1,64}\z/', $app)
-        || $origin === '' || ($config['submission_apps'][$app]['origin'] ?? null) !== $origin) {
+        || $origin === '' || !in_array($origin, submission_app_origins($config['submission_apps'][$app] ?? []), true)) {
         fail(403, '申請元アプリが許可されていません');
     }
     if (!is_string($external) || !preg_match('/\A[A-Za-z0-9_.:-]{1,128}\z/', $external)
@@ -565,7 +583,7 @@ function route_submissions(PDO $db, array $config, string $method, string $route
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
     $admin = str_starts_with($route, '/admin/');
     $guildOrigins = $config['frontend_origins'] ?? [];
-    $origins = $admin ? $guildOrigins : array_merge($guildOrigins, array_column($config['submission_apps'] ?? [], 'origin'));
+    $origins = $admin ? $guildOrigins : array_merge($guildOrigins, all_submission_app_origins($config));
     if ($origin !== '' && !in_array($origin, $origins, true)) {
         fail(403, '許可されていないオリジンです');
     }
@@ -607,7 +625,7 @@ function route_submissions(PDO $db, array $config, string $method, string $route
     $where = $admin ? '1 = 1' : 'user_id = ?';
     $params = $admin ? [] : [$userId];
     foreach (($admin ? [] : ($config['submission_apps'] ?? [])) as $app => $settings) {
-        if ($origin !== '' && $origin === $settings['origin']) {
+        if ($origin !== '' && in_array($origin, submission_app_origins($settings), true)) {
             $where .= ' AND source_app = ?';
             $params[] = $app;
             break;

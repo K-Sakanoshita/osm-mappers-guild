@@ -612,6 +612,20 @@ anonymous_data = dict(payload, external_id="anonymous-0", publish_consent="1",
 def intake(**overrides):
     return call(anon, "GET", "/submissions/intake?" + urlencode(dict(anonymous_data, **overrides)), raw_headers=app)
 
+for host in ["localhost", "127.0.0.1"]:
+    headers = {"Origin": f"http://{host}:5173"}
+    query = urlencode(dict(anonymous_data, source_app="machi-scrapbook", external_id=f"local-cors-{host}", latitude="10"))
+    request = urllib.request.Request(BASE + "/submissions/intake?" + query, headers=headers)
+    with client().open(request) as response:
+        check(f"local CORS: anonymous intake from {host}", response.status == 201
+              and response.headers.get("Access-Control-Allow-Origin") == headers["Origin"])
+    check(f"local CORS: cannot call guild admin endpoints ({host})",
+          call(A, "GET", "/admin/submissions", raw_headers=headers)[0] == 403)
+    check(f"local CORS: resolve preflight and JSON POST ({host})",
+          call(client(), "OPTIONS", "/submissions/resolve", raw_headers=headers)[0] == 204
+          and call(client(), "POST", "/submissions/resolve",
+                   {"source_app": "machi-scrapbook", "external_ids": ["unknown"]}, raw_headers=headers)[0] == 200)
+
 s, d = intake()
 check("intake: no login or CSRF required", s == 201 and isinstance(d.get("submission_id"), int), d)
 first_id = d["submission_id"]

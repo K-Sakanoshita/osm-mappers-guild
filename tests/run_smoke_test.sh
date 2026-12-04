@@ -36,7 +36,7 @@ return [
     'submission_apps' => [
         'other-app' => ['origin' => 'https://other.example'],
         'machi-scrapbook' => [
-            'origin' => 'https://machi-scrapbook.openacrossbase.net',
+            'origin' => ['https://machi-scrapbook.openacrossbase.net', 'http://localhost:5173', 'http://127.0.0.1:5173'],
             'return_url' => 'https://machi-scrapbook.openacrossbase.net/',
         ],
     ],

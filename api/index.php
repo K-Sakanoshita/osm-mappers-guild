@@ -27,7 +27,7 @@ header('Vary: Origin');
 
 // CORS: 許可オリジンからの credentialed リクエストのみ通す
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-$allowedOrigins = array_merge($config['frontend_origins'] ?? [], array_column($config['submission_apps'] ?? [], 'origin'));
+$allowedOrigins = array_merge($config['frontend_origins'] ?? [], all_submission_app_origins($config));
 $externalOrigin = $origin !== '' && in_array($origin, $allowedOrigins, true)
     && !in_array($origin, $config['frontend_origins'] ?? [], true);
 if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {

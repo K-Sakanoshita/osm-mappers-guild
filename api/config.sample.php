@@ -24,7 +24,12 @@ return [
     // 施設申請を受け付けるアプリと、OAuth後に戻る固定URL。
     'submission_apps' => [
         'machi-scrapbook' => [
-            'origin' => 'https://machi-scrapbook.openacrossbase.net',
+            'origin' => [
+                'https://machi-scrapbook.openacrossbase.net',
+                // ローカル開発を許可する場合は、開発サーバーのURLを追加します。
+                // 'http://localhost:5173',
+                // 'http://127.0.0.1:5173',
+            ],
             'return_url' => 'https://machi-scrapbook.openacrossbase.net/',
         ],
     ],
