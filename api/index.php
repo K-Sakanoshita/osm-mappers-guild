@@ -564,6 +564,19 @@ function route(PDO $db, array $config, string $method, string $route): void
             $where[] = 'r.category = ?';
             $args[] = $category;
         }
+        if (isset($_GET['quest_kind'])) {
+            $kind = $_GET['quest_kind'];
+            if (!in_array($kind, ['single', 'daily', 'weekly', 'monthly'], true)) {
+                fail(400, 'quest_kind の値が不正です');
+            }
+            $where[] = 'r.quest_kind = ?';
+            $args[] = $kind;
+        }
+        if (isset($_GET['q'])) {
+            if (!valid_text($_GET['q'], 1, 120)) fail(400, '検索語は1〜120文字で指定してください');
+            $where[] = "r.title LIKE ? ESCAPE '!'";
+            $args[] = '%' . strtr(trim($_GET['q']), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        }
         $area = $_GET['area'] ?? '';
         if (isset($_GET['bbox'])) {
             if ($area !== '' && $area !== 'located') {
@@ -604,15 +617,28 @@ function route(PDO $db, array $config, string $method, string $route): void
         } elseif ($area !== '') {
             fail(400, 'area の値が不正です');
         }
-        if (($_GET['owner'] ?? '') === 'me' || ($_GET['participating'] ?? '') === 'me') {
+        $participating = ($_GET['participating'] ?? '') === 'me';
+        $owned = ($_GET['owner'] ?? '') === 'me';
+        $assignmentStatus = $_GET['assignment_status'] ?? null;
+        if ($assignmentStatus !== null && (!$participating ||
+            !in_array($assignmentStatus, ['joined', 'reported', 'changes_requested', 'approved'], true))) {
+            fail(400, 'assignment_status は participating=me と有効な参加状態を指定してください');
+        }
+        if ($owned || $participating) {
             $me = require_login($db);
-            if (($_GET['owner'] ?? '') === 'me') {
+            header('Cache-Control: private, no-store');
+            if ($owned) {
                 $where[] = 'r.user_id = ?';
                 $args[] = $me['id'];
             }
-            if (($_GET['participating'] ?? '') === 'me') {
-                $where[] = 'EXISTS (SELECT 1 FROM assignments a WHERE a.request_id = r.id AND a.user_id = ?)';
+            if ($participating) {
+                $match = 'a.request_id = r.id AND a.user_id = ?';
                 $args[] = $me['id'];
+                if ($assignmentStatus !== null) {
+                    $match .= ' AND a.status = ?';
+                    $args[] = $assignmentStatus;
+                }
+                $where[] = "EXISTS (SELECT 1 FROM assignments a WHERE $match)";
             }
         }
         $paginated = isset($_GET['limit']) || isset($_GET['cursor']);
@@ -635,10 +661,13 @@ function route(PDO $db, array $config, string $method, string $route): void
         }
         $pageSql .= ' ORDER BY r.updated_at DESC, r.id DESC LIMIT ' . ($limit + (int)$paginated);
         // Count reactions and participants only for the selected page.
+        $myStatusColumn = $participating ? ', mine.status AS my_assignment_status' : '';
+        $myAssignmentJoin = $participating ? ' LEFT JOIN assignments mine ON mine.request_id = r.id AND mine.user_id = ?' : '';
+        if ($participating) $args[] = $me['id'];
         $sql = 'SELECT r.*, u.display_name AS owner_name, u.osm_user_id AS owner_osm_id,
                        (SELECT COUNT(*) FROM assignments a WHERE a.request_id = r.id) AS participant_count,
-                       (SELECT COUNT(*) FROM likes rs WHERE rs.request_id = r.id) AS support_count
-                FROM (' . $pageSql . ') r JOIN users u ON u.id = r.user_id
+                       (SELECT COUNT(*) FROM likes rs WHERE rs.request_id = r.id) AS support_count' . $myStatusColumn . '
+                FROM (' . $pageSql . ') r JOIN users u ON u.id = r.user_id' . $myAssignmentJoin . '
                 ORDER BY r.updated_at DESC, r.id DESC';
         $stmt = $db->prepare($sql);
         $stmt->execute($args);

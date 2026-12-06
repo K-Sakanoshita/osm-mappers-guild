@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('assert'), fs = require('fs'), vm = require('vm');
 const elements = {};
-function el(id) { return elements[id] ||= { hidden:false, value:'', innerHTML:'', textContent:'', focus() {}, removeAttribute(name) { delete this[name]; }, addEventListener(t, f) { this[t] = f; }, querySelector() { return null; } }; }
+function el(id) { return elements[id] ||= { hidden:false, value:'', innerHTML:'', textContent:'', focus() {}, setAttribute() {}, replaceChildren() { this.innerHTML = ''; }, removeAttribute(name) { delete this[name]; }, addEventListener(t, f) { this[t] = f; }, querySelector() { return null; } }; }
 const map = { on() {}, addControl() {}, getSource() {}, fitBounds() {}, resize() {} };
 const calls = [];
 let deferred = null;
@@ -18,7 +18,7 @@ const context = { document: { addEventListener() {}, getElementById:el, querySel
     if (url.includes('cursor=older')) return response({requests:[{id:3,title:'以前の自分の依頼',status:'completed',category:'建物'}],next_cursor:null});
     return deferred ? new Promise(resolve => { deferred.resolve = () => resolve(response({requests:[{id:1,title:'古い一覧',status:'open',category:'建物'}]})); }) : response({requests:[{id:1,title:'<自分の依頼>',status:'open',category:'建物'}],next_cursor:'older'});
   }
-  if (url.includes('participating=me')) return response({requests:[{id:2,title:'参加した依頼',status:'in_progress',category:'道路'}]});
+  if (url.includes('participating=me')) return response({requests:[{id:2,title:'参加した依頼',status:'in_progress',my_assignment_status:'reported',category:'道路'}]});
   if (url.endsWith('/auth/logout')) return response({ok:true});
   return response({requests:[]});
 }};
@@ -35,22 +35,24 @@ vm.createContext(context); vm.runInContext(fs.readFileSync('frontend/app.js','ut
   el('account-menu').open = true;
   await el('btn-mypage').click();
   assert.equal(el('account-menu').open, false);
-  assert(calls.some(x=>x.includes('owner=me')) && calls.some(x=>x.includes('participating=me')));
+  assert(calls.some(x=>x.includes('participating=me')));
+  assert(!calls.some(x=>x.includes('owner=me')));
   assert.match(el('panel-content').innerHTML,/&lt;利用者&gt;/);
-  assert.match(el('mypage-owned').innerHTML,/&lt;自分の依頼&gt;/);
-  assert.match(el('mypage-joined').innerHTML,/参加した依頼/);
-  assert.match(el('mypage-owned').innerHTML,/さらに読み込む/);
-  el('mypage-owned').click({target:{closest:selector=>selector === '.mypage-more'}});
-  await new Promise(setImmediate);
-  assert.match(el('mypage-owned').innerHTML,/&lt;自分の依頼&gt;[\s\S]*以前の自分の依頼/);
-  assert.doesNotMatch(el('mypage-owned').innerHTML,/さらに読み込む/);
+  assert.match(el('record-list').innerHTML,/参加した依頼/);
+  assert.match(el('record-list').innerHTML,/確認待ち[\s\S]*依頼全体 作業中/);
+  await el('record-tab-owner').click();
+  assert.match(el('record-list').innerHTML,/&lt;自分の依頼&gt;/);
+  assert.equal(el('record-more').hidden, false);
+  await el('record-more').click();
+  assert.match(el('record-list').innerHTML,/&lt;自分の依頼&gt;[\s\S]*以前の自分の依頼/);
+  assert.equal(el('record-more').hidden, true);
   assert.match(el('panel-content').innerHTML,/id="btn-new-request"/);
   el('btn-new-request').click();
   assert.match(el('panel-content').innerHTML,/id="request-form"/);
   deferred={}; const pending=el('btn-mypage').click(); await new Promise(setImmediate);
   vm.runInContext("openPanel('<h2>別画面</h2>')",context);
-  el('mypage-owned').innerHTML='保持'; deferred.resolve(); await pending;
-  assert.equal(el('mypage-owned').innerHTML,'保持'); assert.match(el('panel-content').innerHTML,/別画面/);
+  el('record-list').innerHTML='保持'; deferred.resolve(); await pending;
+  assert.equal(el('record-list').innerHTML,'保持'); assert.match(el('panel-content').innerHTML,/別画面/);
   deferred=null; await el('btn-mypage').click(); await el('btn-logout').click();
   assert.equal(el('btn-login').hidden,false); assert.equal(el('account-menu').hidden,true); assert.equal(el('panel').hidden,true);
   assert.equal(el('account-image').src, undefined);

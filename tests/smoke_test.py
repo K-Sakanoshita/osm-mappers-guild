@@ -774,5 +774,54 @@ check("resolve: original ID resolves after source removal",
       resolve(["anonymous-0"])[1]["mappings"] == [dict(expected_mappings[0], osm_type="way", version="4")])
 check("resolve: retry after source removal returns original receipt", intake() == (200, {"submission_id": first_id}))
 
+# --- Independent quest kind, location, and personal assignment filters.
+s, d = call(A, "POST", "/requests", {"title": "種類偽装テスト", "description": "テスト", "category": "建物",
+                                     "area": None, "quest_kind": "monthly"}, csrfA)
+check("quest kind: ordinary posts always single", s == 201 and d["request"]["quest_kind"] == "single", d)
+
+with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
+    for index in range(105):
+        kind = "daily" if index == 104 else "single"
+        area = json.dumps(RECT) if index % 2 else "null"
+        request = db.execute("""INSERT INTO requests (user_id,title,description,category,quest_kind,area_geojson,status,created_at,updated_at)
+            VALUES (1, ?, 'test', '建物', ?, ?, 'in_progress', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
+            (f"Record volume {index:03d}", kind, area)).lastrowid
+        db.execute("""INSERT INTO assignments (request_id,user_id,status,created_at,updated_at)
+            VALUES (?,2,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""", (request, "reported" if index == 104 else "joined"))
+
+query = "/requests?" + urlencode({"q": "Record volume", "category": "建物", "status": "in_progress", "quest_kind": "daily"})
+s, d = call(anon, "GET", query)
+check("quest kind: board includes worldwide results and filters independently", s == 200 and len(d["requests"]) == 1
+      and d["requests"][0]["quest_kind"] == "daily" and d["requests"][0]["area"] is None
+      and "my_assignment_status" not in d["requests"][0], d)
+check("quest kind: located filter excludes worldwide", call(anon, "GET", query + "&area=located")[1]["requests"] == [])
+check("quest kind: empty future schedules", all(call(anon, "GET", f"/requests?quest_kind={kind}")[1]["requests"] == []
+      for kind in ["weekly", "monthly"]))
+check("quest kind: unknown kind and invalid assignment parameter rejected",
+      call(anon, "GET", "/requests?quest_kind=invalid")[0] == 400
+      and call(anon, "GET", "/requests?assignment_status=reported")[0] == 400)
+check("record: participant lookup requires authentication",
+      call(anon, "GET", "/requests?participating=me&assignment_status=reported")[0] == 401)
+s, d = call(B, "GET", query + "&participating=me&assignment_status=reported")
+check("record: own assignment status differs from quest status", s == 200 and len(d["requests"]) == 1
+      and d["requests"][0]["my_assignment_status"] == "reported" and d["requests"][0]["status"] == "in_progress", d)
+review_query = "/requests?owner=me&q=Record+volume&status=awaiting_review"
+check("record: review-needed filter stays with the owner",
+      len(call(A, "GET", review_query)[1]["requests"]) == 1 and call(B, "GET", review_query)[1]["requests"] == [])
+
+list_query = "/requests?participating=me&q=Record+volume&limit=30"
+seen = set()
+cursor = None
+for attempt in range(4):
+    s, d = call(B, "GET", list_query + ("&" + urlencode({"cursor": cursor}) if cursor else ""))
+    if s != 200:
+        break
+    for row in d["requests"]:
+        seen.add(row["id"])
+    cursor = d["next_cursor"]
+check("record: all 105 matching records available through cursor pagination", s == 200 and len(seen) == 105 and cursor is None)
+check("record: wildcard characters are literal in title search",
+      call(anon, "GET", "/requests?" + urlencode({"q": "Record volume %"}))[1]["requests"] == [])
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

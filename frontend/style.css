@@ -101,12 +101,6 @@ body {
 
 .map-wrap { position: relative; min-height: 320px; }
 #map { position: absolute; inset: 0; }
-#filter-worldwide {
-  position: absolute; top: 10px; left: 10px; z-index: 2;
-  box-shadow: 0 1px 4px #0003;
-}
-#filter-worldwide[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
-body.picking #filter-worldwide { display: none; }
 body.picking .map-wrap { position: fixed; inset: 0; z-index: 60; }
 .pick-controls {
   position: fixed; top: 12px; left: 12px; right: 60px; z-index: 70;
@@ -313,9 +307,6 @@ a.btn { display: inline-flex; align-items: center; }
 .ledger-heading .mypage-user { margin: 0; }
 .ledger-heading a { color: var(--map-blue); }
 .guild-home .map-wrap { border: 3px solid var(--gold); min-width: 0; }
-.guild-home.guild-map-mode .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-.guild-home.guild-map-mode .sidebar { display: none; }
-.guild-home #filter-worldwide { max-width: calc(100% - 55px); }
 .quest-review-page, .quest-review-inspector, #review-message, #review-footer { background: var(--paper); }
 .quest-review-workspace, .submission-review { background: var(--bg); }
 .submission-comparison thead, .submission-comparison tbody tr:first-child { background: #f4e5c9; }
@@ -348,4 +339,37 @@ a.btn { display: inline-flex; align-items: center; }
   position: absolute; z-index: 2; bottom: 26px; left: 10px; right: 10px; margin: 0;
   padding: 8px 10px; border: 1px solid var(--danger); border-radius: 5px; background: var(--paper);
   color: var(--danger); font-size: 13px;
+}
+
+#board-location[hidden], #map-list-toggle { display: none; }
+.guild-board-mode .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.guild-board-mode .map-wrap { display: none; }
+.guild-board-mode.picking .map-wrap { display: block; }
+.guild-board-mode .sidebar { width: min(100%, 1400px); margin: 0 auto; border: 0; padding: 20px; }
+.guild-board-mode .filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.guild-board-mode .request-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 12px; }
+.guild-board-mode .request-card { margin: 0; }
+.guild-board-mode [data-view-on-map] { margin-top: 10px; }
+.guild-map-mode .layout { grid-template-columns: minmax(260px, 330px) minmax(0, 1fr); }
+.record-tabs { display: flex; gap: 8px; margin: 12px 0; }
+.record-tabs .btn { flex: 1; min-height: 44px; padding-inline: 6px; }
+.record-tabs [aria-pressed="true"] { color: white; background: var(--primary); }
+.record-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.record-filters label { display: grid; gap: 3px; font-size: 13px; }
+.record-filters input, .record-filters select {
+  min-height: 44px; min-width: 0; width: 100%; padding: 6px; font: 16px system-ui, sans-serif;
+  background: var(--paper); color: var(--text); border: 1px solid var(--border); border-radius: 5px;
+}
+.mypage-card { overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  .guild-board-mode .sidebar { padding: 12px; }
+  .guild-board-mode .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .guild-map-mode .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .guild-map-mode .sidebar { max-height: 42vh; }
+  .guild-map-mode .filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .guild-map-mode #map-list-toggle:not([hidden]) { display: inline-block; }
+  .guild-map-mode:not(.guild-map-list-open) #request-results { display: none; }
 }

@@ -7,9 +7,9 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261207-1">
+<link rel="stylesheet" href="./style.css?v=20261207-2">
 </head>
-<body class="guild-home">
+<body class="guild-home guild-board-mode">
 <header class="app-header">
   <div class="brand guild-brand">
     <img src="./art/guild-crest.svg" width="44" height="50" alt="">
@@ -49,7 +49,7 @@
       <label>状態
         <select id="filter-status">
           <option value="">すべて</option>
-          <option value="open" selected>募集中</option>
+          <option value="open">募集中</option>
           <option value="in_progress">作業中</option>
           <option value="awaiting_review">未確認の報告あり</option>
           <option value="completed">完了</option>
@@ -59,20 +59,28 @@
       <label>カテゴリ
         <select id="filter-category"><option value="">すべて</option></select>
       </label>
-      <div class="filter-buttons">
-        <button id="filter-all" class="btn btn-small" type="button">すべての依頼</button>
-        <button id="filter-mine" class="btn btn-small" type="button">自分の依頼</button>
-        <button id="filter-joining" class="btn btn-small" type="button">参加中</button>
-      </div>
+      <label>種類
+        <select id="filter-kind">
+          <option value="">すべて</option><option value="single">単発</option><option value="daily">デイリー</option>
+          <option value="weekly">ウィークリー</option><option value="monthly">マンスリー</option>
+        </select>
+      </label>
+      <label id="board-location">場所
+        <select id="filter-area">
+          <option value="">すべて</option><option value="located">場所指定あり</option><option value="worldwide">場所指定なし</option>
+        </select>
+      </label>
     </div>
-    <p id="request-list-status" class="hint" role="status">読み込み中…</p>
-    <div id="request-list" class="request-list"></div>
-    <button id="request-list-more" class="btn btn-small" type="button" hidden>さらに読み込む</button>
+    <button id="map-list-toggle" class="btn" type="button" aria-controls="request-results" aria-expanded="false" hidden>範囲内の依頼を表示</button>
+    <div id="request-results">
+      <div id="request-list" class="request-list"></div>
+      <p id="request-list-status" class="hint" role="status">読み込み中…</p>
+      <button id="request-list-more" class="btn btn-small" type="button" hidden>さらに読み込む</button>
+    </div>
   </aside>
   <section class="map-wrap" aria-label="地図室">
     <div id="map"></div>
     <p id="map-status" class="map-status" role="status" hidden></p>
-    <button id="filter-worldwide" class="btn" type="button" aria-pressed="false" aria-controls="request-list">場所指定なしの依頼</button>
   </section>
 </main>
 
@@ -89,6 +97,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261207-1"></script>
+<script src="./app.js?v=20261207-2"></script>
 </body>
 </html>

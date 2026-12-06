@@ -68,7 +68,9 @@ function fireTimers() {
 
 (async () => {
   await tick();
+  vm.runInContext("state.room = 'map'; ensureMap()", context);
   events.get('load')();
+  fireTimers();
   const source = sources.get('request-pins');
   assert.equal(source.cluster, true);
   assert.equal(layers.get('request-cluster-count').source, 'request-pins');
@@ -116,11 +118,17 @@ function fireTimers() {
   element('filter-category').value = '建物';
   element('filter-category').change();
   assert.equal(calls[6].path.searchParams.get('category'), '建物');
-  element('filter-worldwide').click();
-  assert.equal(calls[7].path.searchParams.get('area'), 'worldwide');
+  vm.runInContext("state.room = 'board'", context);
+  element('filter-area').value = '';
+  element('filter-area').change();
+  assert.equal(calls[7].path.searchParams.get('area'), null);
   assert.equal(calls[7].path.searchParams.get('bbox'), null);
-  calls[7].resolve(response({ requests: [{ ...request(8, '世界の依頼'), area: null }], next_cursor: null }));
-  for (const index of [4, 5, 6]) {
+  element('filter-area').value = 'worldwide';
+  element('filter-area').change();
+  assert.equal(calls[8].path.searchParams.get('area'), 'worldwide');
+  assert.equal(calls[8].path.searchParams.get('bbox'), null);
+  calls[8].resolve(response({ requests: [{ ...request(8, '世界の依頼'), area: null }], next_cursor: null }));
+  for (const index of [4, 5, 6, 7]) {
     calls[index].resolve(response({ requests: [request(index, '古い条件')], next_cursor: 'old' }));
   }
   await tick();
@@ -130,16 +138,16 @@ function fireTimers() {
   viewport = [-210, -85, 210, 85];
   events.get('moveend')();
   assert.equal(timers.size, 0);
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 9);
 
-  element('filter-worldwide').click();
-  assert.equal(calls[8].path.searchParams.get('bbox'), '-180,-85,180,85');
-  calls[8].resolve(response({ error: '一時エラー' }, false));
+  vm.runInContext("state.room = 'map'; loadRequests()", context);
+  assert.equal(calls[9].path.searchParams.get('bbox'), '-180,-85,180,85');
+  calls[9].resolve(response({ error: '一時エラー' }, false));
   await tick();
   assert.match(element('request-list-status').textContent, /一時エラー/);
   assert.equal(element('request-list-more').textContent, '再試行');
   element('request-list-more').click();
-  calls[9].resolve(response({ requests: [], next_cursor: null }));
+  calls[10].resolve(response({ requests: [], next_cursor: null }));
   await tick();
   assert.equal(element('request-list-more').hidden, true);
   assert.match(element('request-list-status').textContent, /一致する依頼はありません/);

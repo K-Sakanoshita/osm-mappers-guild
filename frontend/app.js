@@ -19,6 +19,7 @@ const ASSIGNMENT_LABELS = {
   changes_requested: '修正依頼',
   approved: '承認済み',
 };
+const QUEST_KINDS = { single: '単発', daily: 'デイリー', weekly: 'ウィークリー', monthly: 'マンスリー' };
 const EVENT_LABELS = {
   create: '依頼を投稿',
   edit: '依頼を編集',
@@ -36,8 +37,7 @@ const state = {
   csrf: '',
   categories: [],
   requests: [],
-  filterMode: 'all', // all | mine | joining
-  showWorldwide: false,
+  room: 'board',
   detail: null,
   pick: { active: false, corners: [], previousCorners: [] },
   editingId: null,
@@ -81,61 +81,75 @@ async function api(path, opts = {}) {
 
 // --------------------------------------------------------------------- map
 
-const map = new maplibregl.Map({
-  container: 'map',
-  style: './tiles/osmfj_poi.json',
-  center: [135.5023, 34.6937], // 大阪
-  zoom: 11,
-});
-map.addControl(new maplibregl.NavigationControl(), 'top-right');
+let map;
 const rangePickClicks = new WeakSet();
 
-map.on('load', () => {
-  map.addSource('pick', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({
-    id: 'pick-fill', type: 'fill', source: 'pick',
-    paint: { 'fill-color': '#2e7d32', 'fill-opacity': 0.3 },
-  });
-  map.addLayer({
-    id: 'pick-line', type: 'line', source: 'pick',
-    paint: { 'line-color': '#1b5e20', 'line-width': 2 },
-  });
-  addRequestLayers();
-  loadRequests();
-});
-
-map.on('error', (event) => {
-  const status = $('map-status');
-  if (status && (!map.getSource('request-pins') || event.sourceId === 'openmaptiles')) {
-    status.textContent = 'OpenStreetMap の地図データを読み込めませんでした。';
+function ensureMap() {
+  if (map) return map;
+  try {
+    map = new maplibregl.Map({
+      container: 'map',
+      style: './tiles/osmfj_poi.json',
+      center: [135.5023, 34.6937], // 大阪
+      zoom: 11,
+    });
+  } catch {
+    const status = $('map-status');
+    status.textContent = 'OpenStreetMap の地図を初期化できませんでした。';
     status.hidden = false;
+    return null;
   }
-});
+  map.addControl(new maplibregl.NavigationControl(), 'top-right');
 
-map.on('sourcedata', (event) => {
-  const status = $('map-status');
-  if (status && event.sourceId === 'openmaptiles' && event.tile?.state === 'loaded') status.hidden = true;
-});
-
-map.on('moveend', () => {
-  if (!state.showWorldwide && map.getSource('request-pins')) {
-    loadRequests({ debounce: true });
-  }
-});
-
-map.on('click', (e) => {
-  if (!state.pick.active) return;
-  rangePickClicks.add(e.originalEvent);
-  state.pick.corners.push([e.lngLat.lng, e.lngLat.lat]);
-  if (state.pick.corners.length === 2) {
+  map.on('load', () => {
+    map.addSource('pick', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'pick-fill', type: 'fill', source: 'pick',
+      paint: { 'fill-color': '#2e7d32', 'fill-opacity': 0.3 },
+    });
+    map.addLayer({
+      id: 'pick-line', type: 'line', source: 'pick',
+      paint: { 'line-color': '#1b5e20', 'line-width': 2 },
+    });
+    addRequestLayers();
     drawPick();
-    finishPicking();
-    updateAreaBox();
-    toast('範囲を設定しました');
-  } else {
-    $('pick-instruction').textContent = 'もう1点（対角）をタップしてください';
-  }
-});
+    if (state.room === 'map') loadRequests({ debounce: true });
+  });
+
+  map.on('error', (event) => {
+    const status = $('map-status');
+    if (status && (!map.getSource('request-pins') || event.sourceId === 'openmaptiles')) {
+      status.textContent = 'OpenStreetMap の地図データを読み込めませんでした。';
+      status.hidden = false;
+    }
+  });
+
+  map.on('sourcedata', (event) => {
+    const status = $('map-status');
+    if (status && event.sourceId === 'openmaptiles' && event.tile?.state === 'loaded') status.hidden = true;
+  });
+
+  map.on('moveend', () => {
+    if (state.room === 'map' && map.getSource('request-pins')) {
+      loadRequests({ debounce: true });
+    }
+  });
+
+  map.on('click', (e) => {
+    if (!state.pick.active) return;
+    rangePickClicks.add(e.originalEvent);
+    state.pick.corners.push([e.lngLat.lng, e.lngLat.lat]);
+    if (state.pick.corners.length === 2) {
+      drawPick();
+      finishPicking();
+      updateAreaBox();
+      toast('範囲を設定しました');
+    } else {
+      $('pick-instruction').textContent = 'もう1点（対角）をタップしてください';
+    }
+  });
+  return map;
+}
 
 function rectPolygon(a, b) {
   const w = Math.min(a[0], b[0]), e = Math.max(a[0], b[0]);
@@ -147,7 +161,7 @@ function rectPolygon(a, b) {
 }
 
 function drawPick() {
-  const src = map.getSource('pick');
+  const src = map?.getSource('pick');
   if (!src) return;
   if ($('f-area-mode')?.value !== 'worldwide' && state.pick.corners.length === 2) {
     const poly = rectPolygon(state.pick.corners[0], state.pick.corners[1]);
@@ -172,7 +186,7 @@ function finishPicking() {
   document.body.classList.remove('picking');
   $('pick-controls').hidden = true;
   $('panel').hidden = false;
-  map.resize();
+  map?.resize();
 }
 
 function addRequestLayers() {
@@ -201,21 +215,21 @@ function addRequestLayers() {
     map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
   }
   map.on('click', 'request-point', (e) => {
-    if (state.pick.active || state.showWorldwide || rangePickClicks.has(e.originalEvent)) return;
+    if (state.pick.active || state.room !== 'map' || rangePickClicks.has(e.originalEvent)) return;
     const ids = new Set(e.features.map((feature) => feature.properties.id));
     const requests = state.requests.filter((request) => ids.has(request.id));
     if (requests.length === 1) openDetail(requests[0].id);
     else if (requests.length > 1) openOverlappingRequests(requests);
   });
   map.on('click', 'request-clusters', async (e) => {
-    if (state.pick.active || state.showWorldwide || state.requests.length === 0 || rangePickClicks.has(e.originalEvent)) return;
+    if (state.pick.active || state.room !== 'map' || state.requests.length === 0 || rangePickClicks.has(e.originalEvent)) return;
     const revision = listRevision;
     const feature = e.features[0];
     const [lng, lat] = feature.geometry.coordinates;
     const center = [lng + 360 * Math.round((e.lngLat.lng - lng) / 360), lat];
     try {
       const zoom = await map.getSource('request-pins').getClusterExpansionZoom(feature.properties.cluster_id);
-      if (revision === listRevision && !state.pick.active && !state.showWorldwide) map.easeTo({ center, zoom });
+      if (revision === listRevision && !state.pick.active && state.room === 'map') map.easeTo({ center, zoom });
     } catch {
       // The source can change while the expansion zoom is being looked up.
     }
@@ -238,7 +252,7 @@ function viewportBbox() {
 }
 
 function refreshRequestPins(requests, bbox = null) {
-  const source = map.getSource('request-pins');
+  const source = map?.getSource('request-pins');
   if (!source) return;
   const viewport = bbox?.split(',').map(Number);
   const features = [];
@@ -275,7 +289,7 @@ function areaBounds(area) {
 
 function fitToArea(area) {
   const bounds = areaBounds(area);
-  if (bounds) map.fitBounds(bounds, { padding: 60, maxZoom: 16 });
+  if (bounds) map?.fitBounds(bounds, { padding: 60, maxZoom: 16 });
 }
 
 // -------------------------------------------------------------------- list
@@ -286,16 +300,31 @@ let listCursor = null;
 let listTimer;
 let listBusy = false;
 
-function loadRequests({ debounce = false } = {}) {
-  if (!state.showWorldwide && !map.getSource('request-pins')) return;
-  const params = new URLSearchParams({ limit: '30', area: state.showWorldwide ? 'worldwide' : 'located' });
-  const st = $('filter-status').value;
-  const cat = $('filter-category').value;
-  if (st) params.set('status', st);
-  if (cat) params.set('category', cat);
-  if (state.filterMode === 'mine') params.set('owner', 'me');
-  if (state.filterMode === 'joining') params.set('participating', 'me');
-  if (!state.showWorldwide) params.set('bbox', viewportBbox().join(','));
+const roomCache = new Map();
+
+function loadRequests({ debounce = false, restore = false } = {}) {
+  const inMap = state.room === 'map';
+  if (inMap && !map?.getSource('request-pins')) {
+    ++listRevision;
+    clearTimeout(listTimer);
+    listBusy = false;
+    listQuery = '';
+    $('request-list').innerHTML = '';
+    $('request-list-status').textContent = map ? '地図を読み込み中…' : '地図を読み込めませんでした。';
+    $('request-list-more').hidden = true;
+    return;
+  }
+  const params = new URLSearchParams({ limit: '30' });
+  for (const [field, name] of [['status', 'status'], ['category', 'category'], ['kind', 'quest_kind']]) {
+    const value = $('filter-' + field)?.value;
+    if (value) params.set(name, value);
+  }
+  if (inMap) {
+    params.set('area', 'located');
+    params.set('bbox', viewportBbox().join(','));
+  } else if ($('filter-area')?.value) {
+    params.set('area', $('filter-area').value);
+  }
   const query = params.toString();
   if (debounce && query === listQuery) return;
   listQuery = query;
@@ -305,7 +334,18 @@ function loadRequests({ debounce = false } = {}) {
   listBusy = false;
   state.requests = [];
   $('request-list').innerHTML = '';
-  refreshRequestPins([]);
+  const cached = roomCache.get(state.room);
+  if (restore && cached?.query === query) {
+    state.requests = [...cached.requests];
+    listCursor = cached.cursor;
+    renderList(state.requests);
+    updateRequestListStatus(params);
+    if (inMap) refreshRequestPins(state.requests, params.get('bbox'));
+    const sidebar = document.querySelector?.('.sidebar');
+    if (sidebar) sidebar.scrollTop = cached.scroll;
+    return;
+  }
+  if (inMap) refreshRequestPins([]);
   $('request-list-status').textContent = '読み込み中…';
   $('request-list-more').hidden = true;
   if (debounce) {
@@ -332,11 +372,10 @@ async function loadRequestPage(revision) {
     state.requests.push(...added);
     listCursor = page.next_cursor;
     renderList(added);
-    if (!state.showWorldwide) refreshRequestPins(state.requests, params.get('bbox'));
-    const empty = state.showWorldwide ? '条件に一致する場所指定なしの依頼はありません。' : '地図の表示範囲に条件に一致する依頼はありません。';
-    status.textContent = state.requests.length ? '' : empty;
-    button.textContent = 'さらに読み込む';
-    button.hidden = !listCursor;
+    if (state.room === 'map') refreshRequestPins(state.requests, params.get('bbox'));
+    updateRequestListStatus(params);
+    roomCache.set(state.room, { query: listQuery, requests: [...state.requests], cursor: listCursor,
+      scroll: document.querySelector?.('.sidebar')?.scrollTop || 0 });
   } catch (e) {
     if (revision !== listRevision) return;
     status.textContent = '依頼を取得できませんでした。' + e.message;
@@ -350,6 +389,15 @@ async function loadRequestPage(revision) {
   }
 }
 
+function updateRequestListStatus(params) {
+  const empty = params.has('bbox') ? '表示範囲内に条件に一致する依頼はありません。'
+    : '条件に一致する依頼はありません。';
+  $('request-list-status').textContent = state.requests.length ? (listCursor ? '' : 'すべての検索結果を表示しました。') : empty;
+  $('request-list-more').textContent = 'さらに読み込む';
+  $('request-list-more').hidden = !listCursor;
+  $('request-list-more').disabled = false;
+}
+
 function renderList(requests) {
   const el = $('request-list');
   el.insertAdjacentHTML('beforeend', requests.map((r) => `
@@ -357,6 +405,7 @@ function renderList(requests) {
       <h3><button class="request-title" type="button">${esc(r.title)}</button></h3>
       <div class="meta">
         <span class="badge badge-${esc(r.status)}">${esc(STATUS_LABELS[r.status] || r.status)}</span>
+        <span>${esc(QUEST_KINDS[r.quest_kind] || QUEST_KINDS.single)}</span>
         <span>${esc(r.category)}</span>
         ${r.area == null ? `<span>${WORLDWIDE_LABEL}</span>` : ''}
         <span>依頼者: ${esc(r.owner_name)}</span>
@@ -366,6 +415,7 @@ function renderList(requests) {
         <span>依頼へのいいね ${Number(r.support_count || 0)} 件</span>
       </div>
       <p class="desc">${esc(r.description)}</p>
+      ${state.room === 'board' && r.area ? '<button class="btn btn-small" type="button" data-view-on-map>地図で見る</button>' : ''}
     </article>`).join(''));
 }
 
@@ -398,83 +448,171 @@ function openOverlappingRequests(requests) {
   });
 }
 
-async function openMyPage() {
+const recordTabs = {
+  participating: { title: '参加した依頼', empty: '参加した依頼はありません。', labels: ASSIGNMENT_LABELS },
+  owner: { title: '自分が掲示した依頼', empty: '掲示した依頼はありません。',
+    labels: { open: '募集中', in_progress: '作業中', awaiting_review: '報告の確認が必要', completed: '完了', withdrawn: '取り下げ' } },
+};
+const recordViews = new Map();
+let recordTab = 'participating';
+let fromRecord = false;
+
+function resetRecordState() {
+  recordViews.clear();
+  recordTab = 'participating';
+  fromRecord = false;
+}
+
+function recordView() {
+  if (!recordViews.has(recordTab)) {
+    recordViews.set(recordTab, { filters: {}, rows: [], cursor: null, loaded: false, scroll: 0, revision: 0 });
+  }
+  return recordViews.get(recordTab);
+}
+
+function filterOptions(labels, selected) {
+  return '<option value="">すべて</option>' + Object.entries(labels).map(([value, label]) =>
+    `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`).join('');
+}
+
+async function openMyPage(restore = false) {
   if (!state.me) { toast('ログインが必要です'); return; }
   clearPickedArea();
   state.detail = null;
   state.editingId = null;
+  fromRecord = false;
   openPanel(`
     <div class="ledger-heading">
       <img src="./art/ledger.svg" width="68" height="49" alt="">
-      <div><h2>記録室（マイページ）</h2>
+      <div><h2>記録室</h2>
         <p class="mypage-user"><a href="https://www.openstreetmap.org/user/${encodeURIComponent(state.me.display_name)}" target="_blank" rel="noopener">${esc(state.me.display_name)} さん</a></p>
       </div>
     </div>
     <div class="actions">
       <button id="record-back" class="btn btn-small" type="button">ギルドホールに戻る</button>
+      <button id="btn-new-request" class="btn btn-small" type="button">依頼を掲示する</button>
       <button id="btn-logout" class="btn btn-small" type="button">ログアウト</button>
     </div>
-    <section aria-labelledby="mypage-owned-heading">
-      <h3 id="mypage-owned-heading">自分の依頼</h3>
-      <button id="btn-new-request" class="btn btn-primary mypage-new-request" type="button">依頼を掲示する</button>
-      <div id="mypage-owned" aria-live="polite">読み込み中…</div>
-    </section>
-    <section aria-labelledby="mypage-joined-heading">
-      <h3 id="mypage-joined-heading">参加した依頼</h3>
-      <div id="mypage-joined" aria-live="polite">読み込み中…</div>
-    </section>`);
-  const revision = panelRevision;
+    <nav class="record-tabs" aria-label="記録室の表示">
+      ${Object.entries(recordTabs).map(([key, tab]) => `<button id="record-tab-${key}" class="btn" type="button">${tab.title}</button>`).join('')}
+    </nav>
+    <section id="record-results" aria-label="記録室の検索結果"></section>`);
   $('btn-logout').addEventListener('click', logout);
-  $('record-back')?.addEventListener('click', closePanel);
+  $('record-back').addEventListener('click', closePanel);
   $('btn-new-request').addEventListener('click', () => openForm(null));
-  const sections = [
-    { id: 'mypage-owned', filter: 'owner', empty: '投稿した依頼はありません。' },
-    { id: 'mypage-joined', filter: 'participating', empty: '参加した依頼はありません。' },
-  ];
-  await Promise.all(sections.map((section) => loadMyPageRequests(section, revision)));
-}
-
-async function loadMyPageRequests(section, revision) {
-  const container = $(section.id);
-  const params = new URLSearchParams({ [section.filter]: 'me', limit: '30' });
-  let cursor = null;
-  let html = '';
-  async function loadPage() {
-    if (cursor) params.set('cursor', cursor);
-    const button = container.querySelector('.mypage-more');
-    if (button) button.disabled = true;
-    try {
-      const data = await api('/requests?' + params.toString());
-      if (revision !== panelRevision || !state.me) return;
-      html += data.requests.map((r) => `
-        <button class="mypage-card" type="button" data-request-id="${Number(r.id)}">
-          <strong>${esc(r.title)}</strong>
-          <span class="mypage-card-meta"><span class="badge badge-${esc(r.status)}">${esc(STATUS_LABELS[r.status] || r.status)}</span> ${esc(r.category)}${r.area == null ? ` / ${WORLDWIDE_LABEL}` : ''}</span>
-        </button>`).join('');
-      cursor = data.next_cursor;
-      container.innerHTML = html || '<p class="hint">' + section.empty + '</p>';
-      if (cursor) container.innerHTML += '<button class="mypage-more btn btn-small" type="button">さらに読み込む</button>';
-    } catch (e) {
-      if (revision !== panelRevision || !state.me) return;
-      container.innerHTML = html + '<p class="error-text">依頼を取得できませんでした。' + esc(e.message)
-        + '</p><button class="mypage-more btn btn-small" type="button">再試行</button>';
-    }
+  for (const key of Object.keys(recordTabs)) {
+    $('record-tab-' + key).addEventListener('click', () => {
+      if (key === recordTab) return;
+      const current = recordView();
+      current.scroll = $('panel').scrollTop;
+      ++current.revision;
+      recordTab = key;
+      return showRecordTab(true);
+    });
   }
-  container.addEventListener('click', (event) => {
-    const card = event.target.closest('[data-request-id]');
-    if (card) openDetail(Number(card.dataset.requestId));
-    else if (event.target.closest('.mypage-more')) loadPage();
-  });
-  await loadPage();
+  return showRecordTab(restore);
 }
 
-async function openDetail(id) {
+async function showRecordTab(restore) {
+  const view = recordView();
+  const owner = recordTab === 'owner';
+  const tab = recordTabs[recordTab];
+  for (const key of Object.keys(recordTabs)) {
+    $('record-tab-' + key).setAttribute('aria-pressed', String(key === recordTab));
+  }
+  $('record-results').innerHTML = `
+    <form id="record-filters" class="record-filters">
+      <label>種類<select name="quest_kind">${filterOptions(QUEST_KINDS, view.filters.quest_kind)}</select></label>
+      <label>${owner ? '依頼の状態' : '自分の参加状態'}<select name="${owner ? 'status' : 'assignment_status'}">${filterOptions(tab.labels, view.filters[owner ? 'status' : 'assignment_status'])}</select></label>
+      <label>カテゴリ<select name="category">${filterOptions(Object.fromEntries(state.categories.map(category => [category, category])), view.filters.category)}</select></label>
+      <label>タイトル<input name="q" type="search" maxlength="120" value="${esc(view.filters.q || '')}"></label>
+      <button class="btn" type="submit">検索</button>
+    </form>
+    <div id="record-list"></div><p id="record-status" class="hint" role="status"></p>
+    <button id="record-more" class="btn" type="button" hidden>さらに読み込む</button>`;
+  const form = $('record-filters');
+  function applyFilters() {
+    view.filters = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]).filter(([, value]) => value));
+    return loadRecordPage(view, tab, true);
+  }
+  form.addEventListener('submit', event => { event.preventDefault(); applyFilters(); });
+  form.addEventListener('change', event => { if (event.target.tagName === 'SELECT') applyFilters(); });
+  $('record-more').addEventListener('click', () => loadRecordPage(view, tab, !view.loaded));
+  $('record-list').addEventListener('click', event => {
+    const card = event.target.closest('[data-request-id]');
+    if (!card) return;
+    view.scroll = $('panel').scrollTop;
+    return openDetail(Number(card.dataset.requestId), true);
+  });
+  if (restore && view.loaded) {
+    renderRecordRows(view, tab);
+    $('panel').scrollTop = view.scroll;
+    return;
+  }
+  $('panel').scrollTop = 0;
+  return loadRecordPage(view, tab, true);
+}
+
+function renderRecordRows(view, tab) {
+  const owner = recordTab === 'owner';
+  $('record-list').innerHTML = view.rows.map(r => {
+    const ownStatus = r.my_assignment_status;
+    const status = owner ? r.status : ownStatus;
+    const badge = status ? `<span class="badge badge-${esc(status)}">${esc((owner ? STATUS_LABELS : ASSIGNMENT_LABELS)[status] || status)}</span>` : '';
+    return `<button class="mypage-card" type="button" data-request-id="${Number(r.id)}">
+      <strong>${esc(r.title)}</strong>
+      <span class="mypage-card-meta">${badge} ${esc(QUEST_KINDS[r.quest_kind] || QUEST_KINDS.single)} · ${esc(r.category)}
+        ${owner && Number(r.reported_count) ? `<span class="badge badge-awaiting_review">報告を確認 ${Number(r.reported_count)} 件</span>` : ''}
+        ${!owner ? ` · 依頼全体 ${esc(STATUS_LABELS[r.status] || r.status)}` : ''}</span>
+    </button>`;
+  }).join('');
+  $('record-status').textContent = view.rows.length ? (view.cursor ? '' : 'すべての検索結果を表示しました。') : tab.empty;
+  $('record-more').textContent = 'さらに読み込む';
+  $('record-more').hidden = !view.cursor;
+  $('record-more').disabled = false;
+}
+
+async function loadRecordPage(view, tab, reset) {
+  if (reset) {
+    view.rows = [];
+    view.cursor = null;
+    view.loaded = false;
+    $('record-list').replaceChildren();
+    $('record-more').hidden = true;
+  }
+  const requestedTab = recordTab;
+  const panel = panelRevision;
+  const revision = ++view.revision;
+  const active = () => recordTab === requestedTab && panelRevision === panel && revision === view.revision;
+  const params = new URLSearchParams({ [recordTab]: 'me', limit: '30', ...view.filters });
+  if (view.cursor) params.set('cursor', view.cursor);
+  $('record-status').textContent = '読み込み中…';
+  $('record-more').disabled = true;
+  try {
+    const data = await api('/requests?' + params);
+    if (!active()) return;
+    const seen = new Set(view.rows.map(row => row.id));
+    view.rows.push(...data.requests.filter(row => !seen.has(row.id)));
+    view.cursor = data.next_cursor;
+    view.loaded = true;
+    renderRecordRows(view, tab);
+  } catch (e) {
+    if (!active()) return;
+    $('record-status').textContent = '依頼を取得できませんでした。' + e.message;
+    $('record-more').textContent = '再試行';
+    $('record-more').hidden = false;
+    $('record-more').disabled = false;
+  }
+}
+
+async function openDetail(id, returnToRecord = fromRecord && state.detail?.request.id === id) {
   try {
     const data = await api('/requests/' + id);
     clearPickedArea();
     state.detail = data;
+    fromRecord = returnToRecord;
     renderDetail();
-    fitToArea(data.request.area);
+    if (state.room === 'map') fitToArea(data.request.area);
   } catch (e) {
     toast(e.message);
   }
@@ -508,6 +646,7 @@ function renderDetail() {
   const myAssignment = me ? d.assignments.find((a) => a.user_id === me.id) : null;
 
   let html = `
+    ${fromRecord ? '<button id="back-to-record" class="btn btn-small" type="button">記録室に戻る</button>' : ''}
     <h2>${esc(r.title)}</h2>
     <div class="meta">
       <span class="badge badge-${esc(r.status)}">${esc(STATUS_LABELS[r.status] || r.status)}</span>
@@ -556,6 +695,7 @@ function renderDetail() {
     </div>`;
 
   openPanel(html);
+  if (fromRecord) $('back-to-record')?.addEventListener('click', () => openMyPage(true));
 
   // アクションボタン
   const actions = $('detail-actions');
@@ -810,6 +950,12 @@ function openForm(existing) {
     $('pick-instruction').textContent = '地図で1点目をタップしてください';
     $('pick-controls').hidden = false;
     document.body.classList.add('picking');
+    if (!ensureMap()) {
+      state.pick.corners = state.pick.previousCorners;
+      finishPicking();
+      $('form-error').textContent = '地図を読み込めませんでした。';
+      return;
+    }
     map.resize();
   });
   $('f-pick-clear').addEventListener('click', () => {
@@ -951,7 +1097,8 @@ async function logout() {
     if (submissions) submissions.hidden = true;
     if ($('guild-admin-heading')) $('guild-admin-heading').hidden = true;
     if ($('btn-mappings')) $('btn-mappings').hidden = true;
-    state.filterMode = 'all';
+    roomCache.clear();
+    resetRecordState();
     renderAuth();
     closePanel();
     loadRequests();
@@ -967,39 +1114,57 @@ $('btn-mypage').addEventListener('click', () => {
 $('panel-close').addEventListener('click', closePanel);
 $('request-list').addEventListener('click', (event) => {
   const card = event.target.closest('.request-card');
-  if (card) openDetail(Number(card.dataset.id));
+  if (!card) return;
+  const id = Number(card.dataset.id);
+  if (event.target.closest('[data-view-on-map]')) {
+    const request = state.requests.find(item => item.id === id);
+    if (request?.area) {
+      setGuildRoom('map', request.area);
+      return;
+    }
+  }
+  openDetail(id);
 });
 $('request-list-more').addEventListener('click', () => {
   if (!$('request-list-more').hidden) return loadRequestPage(listRevision);
 });
-$('filter-status').addEventListener('change', loadRequests);
-$('filter-category').addEventListener('change', loadRequests);
-$('filter-worldwide').addEventListener('click', () => {
-  state.showWorldwide = !state.showWorldwide;
-  $('filter-worldwide').setAttribute('aria-pressed', String(state.showWorldwide));
-  const heading = $('request-list-heading');
-  heading.textContent = state.showWorldwide ? '場所指定なしの依頼' : '依頼掲示板';
-  if (state.showWorldwide && document.querySelector?.('.guild-nav')) setGuildMapMode(false);
-  heading.scrollIntoView({ block: 'nearest' });
-  loadRequests();
-});
-$('filter-all').addEventListener('click', () => { state.filterMode = 'all'; loadRequests(); });
-$('filter-mine').addEventListener('click', () => { state.filterMode = 'mine'; loadRequests(); });
-$('filter-joining').addEventListener('click', () => { state.filterMode = 'joining'; loadRequests(); });
+for (const field of ['status', 'category', 'kind', 'area']) {
+  $('filter-' + field)?.addEventListener('change', () => loadRequests());
+}
 
-function setGuildMapMode(mapOnly) {
-  document.body.classList.toggle('guild-map-mode', mapOnly);
-  $('nav-map').setAttribute('aria-pressed', String(mapOnly));
-  $('nav-board').setAttribute('aria-pressed', String(!mapOnly));
-  map.resize();
+function setGuildRoom(room, targetArea = null) {
+  if (room === state.room && !targetArea) return;
+  const cached = roomCache.get(state.room);
+  if (cached) cached.scroll = document.querySelector('.sidebar').scrollTop;
+  state.room = room;
+  document.body.classList.toggle('guild-map-mode', room === 'map');
+  document.body.classList.toggle('guild-board-mode', room === 'board');
+  $('nav-map').setAttribute('aria-pressed', String(room === 'map'));
+  $('nav-board').setAttribute('aria-pressed', String(room === 'board'));
+  $('board-location').hidden = room === 'map';
+  $('map-list-toggle').hidden = room !== 'map';
+  $('request-list-heading').textContent = room === 'map' ? '地図室の検索' : '依頼掲示板';
+  if (room === 'map') {
+    ensureMap()?.resize();
+    if (targetArea) fitToArea(targetArea);
+  }
+  loadRequests({ restore: !targetArea });
 }
 
 if (document.querySelector?.('.guild-nav')) {
   $('nav-board').addEventListener('click', () => {
-    setGuildMapMode(false);
+    setGuildRoom('board');
     $('request-list-heading').focus({ preventScroll: true });
   });
-  $('nav-map').addEventListener('click', () => setGuildMapMode(true));
+  $('nav-map').addEventListener('click', () => setGuildRoom('map'));
+  $('map-list-toggle').addEventListener('click', () => {
+    const button = $('map-list-toggle');
+    const open = button.getAttribute('aria-expanded') !== 'true';
+    button.setAttribute('aria-expanded', String(open));
+    button.textContent = open ? '範囲内の依頼を閉じる' : '範囲内の依頼を表示';
+    document.body.classList.toggle('guild-map-list-open', open);
+    map?.resize();
+  });
   $('nav-record').addEventListener('click', () => {
     if (!state.me) { $('btn-login').click(); return; }
     openMyPage();
@@ -1012,6 +1177,7 @@ if (document.querySelector?.('.guild-nav')) {
   });
 }
 
+if (document.querySelector?.('.guild-nav')) loadRequests();
 loadMe().then(() => {
   const search = window.location?.search;
   if (!search) return;

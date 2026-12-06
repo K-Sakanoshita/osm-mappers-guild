@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS requests (
   title        TEXT NOT NULL,
   description  TEXT NOT NULL,
   category     TEXT NOT NULL,
+  quest_kind   VARCHAR(16) NOT NULL DEFAULT 'single',
   reward_text  TEXT,
   area_geojson TEXT NOT NULL,
   status       TEXT NOT NULL DEFAULT 'open',
@@ -21,6 +22,7 @@ CREATE TABLE IF NOT EXISTS requests (
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_requests_quest_kind ON requests (quest_kind, updated_at, id);
 CREATE INDEX IF NOT EXISTS idx_requests_status ON requests (status);
 CREATE INDEX IF NOT EXISTS idx_requests_user ON requests (user_id);
 

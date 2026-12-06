@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS requests (
   title        VARCHAR(120) NOT NULL,
   description  TEXT NOT NULL,
   category     VARCHAR(40) NOT NULL,
+  quest_kind   VARCHAR(16) NOT NULL DEFAULT 'single',
   reward_text  VARCHAR(300) NULL,
   area_geojson TEXT NOT NULL,
   status       VARCHAR(32) NOT NULL DEFAULT 'open',
@@ -23,6 +24,7 @@ CREATE TABLE IF NOT EXISTS requests (
   created_at   DATETIME NOT NULL,
   updated_at   DATETIME NOT NULL,
   PRIMARY KEY (id),
+  KEY idx_requests_quest_kind (quest_kind, updated_at, id),
   KEY idx_requests_status (status),
   KEY idx_requests_user (user_id),
   CONSTRAINT fk_requests_user FOREIGN KEY (user_id) REFERENCES users (id)
