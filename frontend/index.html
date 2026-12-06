@@ -6,16 +6,22 @@
 <title>OSM Mappers Guild | マッピング依頼とマッパーをつなぐ</title>
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
-<link rel="icon" type="image/png" sizes="32x32" href="./favicon.png">
-<link rel="stylesheet" href="./style.css?v=20261122-1">
+<link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
+<link rel="stylesheet" href="./style.css?v=20261207-1">
 </head>
-<body>
+<body class="guild-home">
 <header class="app-header">
-  <div class="brand">
-    <h1>OSM Mappers Guild</h1>
-    <p class="tagline">マッピング依頼とマッパーをつなぐ</p>
+  <div class="brand guild-brand">
+    <img src="./art/guild-crest.svg" width="44" height="50" alt="">
+    <div><h1>ギルドホール</h1><p class="tagline">OSM Mappers Guild</p></div>
   </div>
+  <nav class="guild-nav" aria-label="ギルド内メニュー">
+    <button id="nav-board" type="button" aria-pressed="true" title="依頼一覧を表示">依頼掲示板</button>
+    <button id="nav-map" type="button" aria-pressed="false" title="地図で依頼を探す">地図室</button>
+    <button id="nav-record" type="button" title="マイページで自分の依頼を見る">記録室</button>
+  </nav>
   <div class="header-actions">
+    <button id="nav-post" class="btn btn-primary" type="button">依頼を掲示する</button>
     <button id="btn-login" class="btn" type="button">OSMでログイン</button>
     <details id="account-menu" class="account-menu" hidden>
       <summary id="account-toggle" class="btn account-toggle">
@@ -27,16 +33,18 @@
         <span class="account-caret" aria-hidden="true"></span>
       </summary>
       <div class="account-options">
+        <strong id="guild-admin-heading" hidden>運営室</strong>
         <button id="btn-submissions" type="button" hidden>クエスト候補の管理</button>
         <button id="btn-mappings" type="button" hidden>施設IDの対応管理</button>
-        <button id="btn-mypage" type="button">マイページ</button>
+        <button id="btn-mypage" type="button">記録室（マイページ）</button>
       </div>
     </details>
   </div>
 </header>
 
 <main class="layout">
-  <aside class="sidebar">
+  <aside class="sidebar" aria-labelledby="request-list-heading">
+    <h2 id="request-list-heading" class="list-heading" tabindex="-1">依頼掲示板</h2>
     <div class="filters">
       <label>状態
         <select id="filter-status">
@@ -57,18 +65,18 @@
         <button id="filter-joining" class="btn btn-small" type="button">参加中</button>
       </div>
     </div>
-    <h2 id="request-list-heading" class="list-heading">依頼一覧</h2>
     <p id="request-list-status" class="hint" role="status">読み込み中…</p>
     <div id="request-list" class="request-list"></div>
     <button id="request-list-more" class="btn btn-small" type="button" hidden>さらに読み込む</button>
   </aside>
-  <section class="map-wrap">
+  <section class="map-wrap" aria-label="地図室">
     <div id="map"></div>
+    <p id="map-status" class="map-status" role="status" hidden></p>
     <button id="filter-worldwide" class="btn" type="button" aria-pressed="false" aria-controls="request-list">場所指定なしの依頼</button>
   </section>
 </main>
 
-<div id="panel" class="panel" hidden>
+<div id="panel" class="panel" role="region" aria-label="ギルドの詳細パネル" hidden>
   <button id="panel-close" class="panel-close" type="button" aria-label="閉じる">×</button>
   <div id="panel-content"></div>
 </div>
@@ -81,6 +89,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261203-6"></script>
+<script src="./app.js?v=20261207-1"></script>
 </body>
 </html>

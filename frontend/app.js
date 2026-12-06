@@ -104,6 +104,19 @@ map.on('load', () => {
   loadRequests();
 });
 
+map.on('error', (event) => {
+  const status = $('map-status');
+  if (status && (!map.getSource('request-pins') || event.sourceId === 'openmaptiles')) {
+    status.textContent = 'OpenStreetMap の地図データを読み込めませんでした。';
+    status.hidden = false;
+  }
+});
+
+map.on('sourcedata', (event) => {
+  const status = $('map-status');
+  if (status && event.sourceId === 'openmaptiles' && event.tile?.state === 'loaded') status.hidden = true;
+});
+
 map.on('moveend', () => {
   if (!state.showWorldwide && map.getSource('request-pins')) {
     loadRequests({ debounce: true });
@@ -391,12 +404,19 @@ async function openMyPage() {
   state.detail = null;
   state.editingId = null;
   openPanel(`
-    <h2>マイページ</h2>
-    <p class="mypage-user">${esc(state.me.display_name)} さん</p>
-    <button id="btn-logout" class="btn btn-small" type="button">ログアウト</button>
+    <div class="ledger-heading">
+      <img src="./art/ledger.svg" width="68" height="49" alt="">
+      <div><h2>記録室（マイページ）</h2>
+        <p class="mypage-user"><a href="https://www.openstreetmap.org/user/${encodeURIComponent(state.me.display_name)}" target="_blank" rel="noopener">${esc(state.me.display_name)} さん</a></p>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="record-back" class="btn btn-small" type="button">ギルドホールに戻る</button>
+      <button id="btn-logout" class="btn btn-small" type="button">ログアウト</button>
+    </div>
     <section aria-labelledby="mypage-owned-heading">
       <h3 id="mypage-owned-heading">自分の依頼</h3>
-      <button id="btn-new-request" class="btn btn-primary mypage-new-request" type="button">依頼を投稿</button>
+      <button id="btn-new-request" class="btn btn-primary mypage-new-request" type="button">依頼を掲示する</button>
       <div id="mypage-owned" aria-live="polite">読み込み中…</div>
     </section>
     <section aria-labelledby="mypage-joined-heading">
@@ -405,6 +425,7 @@ async function openMyPage() {
     </section>`);
   const revision = panelRevision;
   $('btn-logout').addEventListener('click', logout);
+  $('record-back')?.addEventListener('click', closePanel);
   $('btn-new-request').addEventListener('click', () => openForm(null));
   const sections = [
     { id: 'mypage-owned', filter: 'owner', empty: '投稿した依頼はありません。' },
@@ -845,6 +866,8 @@ async function loadMe() {
     const data = await api('/me');
     state.me = data.user;
     state.csrf = data.csrf_token;
+    const adminHeading = $('guild-admin-heading');
+    if (adminHeading) adminHeading.hidden = !data.submission_admin;
     const submissions = $('btn-submissions');
     if (submissions) {
       submissions.hidden = !data.submission_admin;
@@ -926,6 +949,7 @@ async function logout() {
     state.me = null;
     const submissions = $('btn-submissions');
     if (submissions) submissions.hidden = true;
+    if ($('guild-admin-heading')) $('guild-admin-heading').hidden = true;
     if ($('btn-mappings')) $('btn-mappings').hidden = true;
     state.filterMode = 'all';
     renderAuth();
@@ -954,13 +978,39 @@ $('filter-worldwide').addEventListener('click', () => {
   state.showWorldwide = !state.showWorldwide;
   $('filter-worldwide').setAttribute('aria-pressed', String(state.showWorldwide));
   const heading = $('request-list-heading');
-  heading.textContent = state.showWorldwide ? '場所指定なしの依頼' : '依頼一覧';
+  heading.textContent = state.showWorldwide ? '場所指定なしの依頼' : '依頼掲示板';
+  if (state.showWorldwide && document.querySelector?.('.guild-nav')) setGuildMapMode(false);
   heading.scrollIntoView({ block: 'nearest' });
   loadRequests();
 });
 $('filter-all').addEventListener('click', () => { state.filterMode = 'all'; loadRequests(); });
 $('filter-mine').addEventListener('click', () => { state.filterMode = 'mine'; loadRequests(); });
 $('filter-joining').addEventListener('click', () => { state.filterMode = 'joining'; loadRequests(); });
+
+function setGuildMapMode(mapOnly) {
+  document.body.classList.toggle('guild-map-mode', mapOnly);
+  $('nav-map').setAttribute('aria-pressed', String(mapOnly));
+  $('nav-board').setAttribute('aria-pressed', String(!mapOnly));
+  map.resize();
+}
+
+if (document.querySelector?.('.guild-nav')) {
+  $('nav-board').addEventListener('click', () => {
+    setGuildMapMode(false);
+    $('request-list-heading').focus({ preventScroll: true });
+  });
+  $('nav-map').addEventListener('click', () => setGuildMapMode(true));
+  $('nav-record').addEventListener('click', () => {
+    if (!state.me) { $('btn-login').click(); return; }
+    openMyPage();
+    $('panel-close').focus();
+  });
+  $('nav-post').addEventListener('click', () => {
+    if (!state.me) { $('btn-login').click(); return; }
+    openForm(null);
+    $('panel-close').focus();
+  });
+}
 
 loadMe().then(() => {
   const search = window.location?.search;

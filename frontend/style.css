@@ -1,11 +1,8 @@
 :root {
-  --primary: #2e7d32;
-  --primary-dark: #1b5e20;
-  --border: #d7dde3;
-  --bg: #f6f8f7;
-  --text: #22303a;
-  --muted: #66788a;
-  --danger: #b3261e;
+  --primary: #7d3041; --primary-dark: #602333; --border: #bba486;
+  --bg: #f6ead5; --text: #30251f; --muted: #655347; --danger: #a12b2b;
+  --paper: #fffbf2; --wood: #3b2921; --gold: #b58d4a; --forest: #355c41; --map-blue: #365c77;
+  --heading-font: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", Georgia, serif;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -248,4 +245,107 @@ body.picking .map-wrap { position: fixed; inset: 0; z-index: 60; }
   #quest-review { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(130px, 65%) minmax(75px, 1fr); }
   .quest-review-inspector { border-left: 0; border-top: 1px solid var(--border); }
   .quest-review-actions .btn { flex: 1; padding-inline: 8px; }
+}
+
+/* Guild palette and decorative surfaces. The basemap keeps its existing style. */
+
+.app-header, .quest-review-header { background-color: var(--wood); color: var(--paper); border-bottom: 2px solid var(--gold); }
+.app-header > a, .quest-review-header a { color: #f7e1b2; }
+.app-header .tagline, .quest-review-header p { color: #f5dfb7; }
+.guild-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.guild-brand img, .ledger-heading img { flex: none; }
+.guild-home .app-header {
+  padding: 12px 22px;
+  background: linear-gradient(90deg,#38251ee8,#38251e99), url('./art/guild-hall.svg') center / cover, var(--wood);
+}
+.brand h1, .quest-review-header h1, .panel h2, .list-heading { font-family: var(--heading-font); }
+.guild-home .brand h1 { font-size: clamp(19px, 2.2vw, 26px); line-height: 1.22; letter-spacing: .07em; }
+.guild-nav { display: flex; gap: 5px; }
+.guild-nav button {
+  min-height: 44px; padding: 6px 12px; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: #fff2d9; cursor: pointer; font: 600 14px var(--heading-font); white-space: nowrap;
+}
+.guild-nav button:hover { background: #ffffff1a; }
+.guild-nav button[aria-pressed="true"] { background: #f7e7c9; color: var(--wood); border-color: var(--gold); }
+.guild-home .header-actions { flex-wrap: nowrap; }
+.guild-home .header-actions .btn { min-height: 44px; white-space: nowrap; }
+.guild-home #nav-post { border-color: #d9ac69; }
+.account-options { min-width: 220px; color: var(--text); background: var(--paper); }
+.account-options strong { display: block; padding: 8px 10px 4px; color: var(--muted); font-size: 12px; }
+.account-options strong[hidden] { display: none; }
+.account-options button:hover, .btn:hover { background: #f1e1c5; }
+.btn { background: var(--paper); text-decoration: none; }
+a.btn { display: inline-flex; align-items: center; }
+.btn-primary { background: var(--primary); }
+.btn-primary:hover { background: var(--primary-dark); }
+.btn:focus-visible, .guild-nav button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+  outline: 2px solid var(--map-blue); outline-offset: 3px;
+}
+.app-header :focus-visible, .quest-review-header :focus-visible { outline-color: #ffe4a7; }
+.sidebar { background: var(--bg); padding: 16px; }
+.list-heading { margin: 1px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--gold); font-size: 20px; }
+.request-card {
+  position: relative; padding: 14px 13px 13px 16px; border-radius: 5px;
+  background: linear-gradient(150deg, var(--paper), #fff6e6); box-shadow: 0 2px 4px #3b292118;
+}
+.request-card::before {
+  content: ""; position: absolute; inset: 9px auto 9px 0; width: 3px;
+  border-radius: 0 2px 2px 0; background: var(--gold);
+}
+.request-card .desc { color: var(--muted); }
+.request-title:hover { color: var(--primary-dark); }
+.badge-open, .badge-approved, .badge-completed { background: var(--forest); }
+.badge-in_progress, .badge-joined { background: var(--map-blue); }
+.badge-awaiting_review, .badge-reported { background: #80521f; }
+.badge-changes_requested { background: var(--danger); }
+.badge-withdrawn { background: #655347; }
+.filters select, .form input:not([type="checkbox"]), .form select, .form textarea,
+.submission-review input:not([type="checkbox"]), .submission-review textarea, .submission-review select,
+.quest-review-page select, .quest-review-page textarea {
+  background: var(--paper); color: var(--text); border: 1px solid var(--border); border-radius: 5px;
+}
+.panel { background: var(--paper); border-left: 3px solid var(--gold); }
+.panel-close { background: #f0dfbf; }
+.participant, .pick-controls { background: var(--paper); }
+.mypage-card { background: #fff6e6; }
+.mypage-card:hover { background: #faecd2; }
+.ledger-heading { display: flex; gap: 12px; align-items: center; }
+.ledger-heading .mypage-user { margin: 0; }
+.ledger-heading a { color: var(--map-blue); }
+.guild-home .map-wrap { border: 3px solid var(--gold); min-width: 0; }
+.guild-home.guild-map-mode .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.guild-home.guild-map-mode .sidebar { display: none; }
+.guild-home #filter-worldwide { max-width: calc(100% - 55px); }
+.quest-review-page, .quest-review-inspector, #review-message, #review-footer { background: var(--paper); }
+.quest-review-workspace, .submission-review { background: var(--bg); }
+.submission-comparison thead, .submission-comparison tbody tr:first-child { background: #f4e5c9; }
+.submission-comparison tbody tr.comparison-highlight { background: #f8dca0; }
+.submission-review .comparison-pin-current { background: var(--forest); }
+
+@media (max-width: 860px) {
+  .guild-home .app-header { padding: 7px 10px 4px; grid-template-columns: minmax(0, 1fr) auto; }
+  .guild-home .guild-brand img { width: 27px; height: 31px; }
+  .guild-home .guild-brand { gap: 6px; }
+  .guild-home .guild-nav { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .guild-home .guild-nav button { padding: 3px 5px; }
+  .guild-home .header-actions { display: flex; grid-column: 2; grid-row: 1; gap: 5px; }
+  .guild-home .header-actions .btn { padding: 5px 7px; font-size: 12px; }
+  .guild-home .account-toggle { max-width: min(150px, 25vw); }
+  .guild-home .sidebar { padding: 10px 12px; }
+  .guild-home .map-wrap { min-height: 0; }
+  .guild-home .sidebar .btn, .guild-home .request-title { min-height: 44px; }
+  .guild-home .request-title { width: 100%; }
+  .guild-home .list-heading { font-size: 17px; margin-bottom: 7px; padding-bottom: 5px; }
+}
+@media (max-width: 480px) {
+  .guild-home .brand h1 { font-size: 16px; letter-spacing: 0; white-space: nowrap; }
+  .guild-home .brand .tagline { font-size: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+}
+.map-status {
+  position: absolute; z-index: 2; bottom: 26px; left: 10px; right: 10px; margin: 0;
+  padding: 8px 10px; border: 1px solid var(--danger); border-radius: 5px; background: var(--paper);
+  color: var(--danger); font-size: 13px;
 }
