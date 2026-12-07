@@ -20,6 +20,15 @@ const ASSIGNMENT_LABELS = {
   approved: '承認済み',
 };
 const QUEST_KINDS = { single: '単発', daily: 'デイリー', weekly: 'ウィークリー', monthly: 'マンスリー' };
+const CATEGORY_EXAMPLES = {
+  '建物': '建物の形・階数',
+  '道路・交通': '道路・歩道・バス停',
+  '公園・緑地': '公園・広場・遊具',
+  '店舗・施設': '店名・営業時間・公共施設',
+  '住所': '町名・番地',
+  '自然・水系': '川・池・森',
+  'その他': '当てはまる項目がない',
+};
 const DIFFICULTIES = { beginner: '初級', intermediate: '中級', advanced: '上級' };
 const DIFFICULTY_FACTORS = {
   high_volume: '作業量が多い',
@@ -1016,9 +1025,13 @@ function openForm(existing) {
       <label>タイトル
         <input id="f-title" type="text" required maxlength="120" value="${existing ? esc(existing.title) : ''}">
       </label>
-      <label>カテゴリ
-        <select id="f-category">
-          ${state.categories.map((c) => `<option value="${esc(c)}" ${existing && existing.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+      <label>カテゴリ（地図で確認・編集する対象）
+        <select id="f-category" required>
+          <option value="" disabled${existing?.category ? '' : ' selected'}>カテゴリを選択</option>
+          ${state.categories.map(c => {
+            const example = CATEGORY_EXAMPLES[c];
+            return `<option value="${esc(c)}"${existing?.category === c ? ' selected' : ''}>${esc(c)}${example ? `（${esc(example)}）` : ''}</option>`;
+          }).join('')}
         </select>
       </label>
       <label>難易度
