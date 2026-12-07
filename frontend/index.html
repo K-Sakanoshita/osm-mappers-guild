@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261207-11">
+<link rel="stylesheet" href="./style.css?v=20261207-13">
 </head>
 <body class="guild-home guild-board-mode">
 <header class="app-header">
@@ -163,7 +163,8 @@
   </aside>
   <section class="map-wrap" aria-label="地図室">
     <div id="map"></div>
-    <div id="pick-frame" class="pick-frame" hidden aria-hidden="true"></div>
+    <div class="pick-corners" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <button id="pick-worldwide" class="btn" type="button" aria-pressed="false" hidden>場所を指定しない（全世界）</button>
     <p id="map-status" class="map-status" role="status" hidden></p>
   </section>
 </main>
@@ -176,8 +177,8 @@
 <div id="pick-controls" class="pick-controls" hidden>
   <div>
     <strong>対象範囲を指定</strong>
-    <div>地図を動かし、対象を枠に合わせてください。</div>
-    <p id="pick-frame-status"></p>
+    <div>地図に対象を表示してください。表示範囲全体が依頼の対象になります。</div>
+    <p id="pick-viewport-status"></p>
   </div>
   <div class="pick-actions">
     <button id="pick-cancel" class="btn" type="button">キャンセル</button>
@@ -188,6 +189,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261207-11"></script>
+<script src="./app.js?v=20261207-12"></script>
 </body>
 </html>

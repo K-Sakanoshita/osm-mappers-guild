@@ -102,22 +102,37 @@ body {
 .map-wrap { position: relative; min-height: 320px; }
 #map { position: absolute; inset: 0; }
 body.picking .map-wrap { position: fixed; inset: 0; z-index: 60; }
-.pick-frame {
-  position: absolute; z-index: 1; top: 43%; left: 50%; transform: translate(-50%, -50%);
-  width: min(72%, 560px); height: min(43%, 340px); border: 2px solid #fff;
-  outline: 2px solid var(--primary); box-shadow: 0 0 0 200vmax #24181159;
-  pointer-events: none;
+#pick-worldwide {
+  position: absolute; z-index: 2; inset: max(22px, calc(env(safe-area-inset-top) + 16px)) auto auto 24px;
+  min-height: 44px;
 }
+.pick-corners {
+  position: absolute; inset: max(7px, env(safe-area-inset-top)) 7px max(7px, env(safe-area-inset-bottom));
+  z-index: 1; pointer-events: none; display: none;
+}
+body.picking:not(.pick-worldwide) .pick-corners { display: block; }
+.pick-corners span {
+  position: absolute; width: clamp(19px, 4vw, 31px); height: clamp(19px, 4vw, 31px);
+  border: solid #ffe4a7; border-width: 0;
+  filter: drop-shadow(0 0 2px #35251d) drop-shadow(0 0 1px #35251d);
+}
+.pick-corners span:nth-child(1) { top: 0; left: 0; border-width: 3px 0 0 3px; }
+.pick-corners span:nth-child(2) { top: 0; right: 0; border-width: 3px 3px 0 0; }
+.pick-corners span:nth-child(3) { bottom: 0; left: 0; border-width: 0 0 3px 3px; }
+.pick-corners span:nth-child(4) { bottom: 0; right: 0; border-width: 0 3px 3px 0; }
+body.picking .maplibregl-ctrl-top-right { top: 12px; right: 12px; }
+#pick-worldwide[aria-pressed="true"] { background: var(--primary); color: white; }
+body.picking.pick-worldwide #map { filter: grayscale(1); pointer-events: none; }
 .pick-controls {
   position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 70;
   transform: translateX(-50%); width: min(calc(100% - 24px), 540px);
   display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--paper);
   box-shadow: 0 2px 12px rgba(0,0,0,.25); font-size: 14px;
 }
-#pick-frame-status { margin: 4px 0 0; color: var(--muted); }
+#pick-viewport-status { margin: 4px 0 0; color: var(--muted); }
 .pick-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .pick-actions .btn { min-height: 44px; }
-.pick-controls[hidden], .pick-frame[hidden] { display: none; }
+.pick-controls[hidden], #pick-worldwide[hidden] { display: none; }
 
 .panel {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw);

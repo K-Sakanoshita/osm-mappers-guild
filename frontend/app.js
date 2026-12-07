@@ -148,8 +148,8 @@ function ensureMap() {
     }
   });
 
-  map.on('move', updatePickFrame);
-  map.on('resize', updatePickFrame);
+  map.on('move', updatePickViewport);
+  map.on('resize', updatePickViewport);
   return map;
 }
 
@@ -183,12 +183,10 @@ function clearPickedArea() {
   drawPick();
 }
 
-function pickFrameBounds() {
-  const frame = $('pick-frame').getBoundingClientRect();
-  const canvas = map.getCanvas().getBoundingClientRect();
-  if (!frame.width || !frame.height) return null;
-  const sw = map.unproject([frame.left - canvas.left, frame.bottom - canvas.top]);
-  const ne = map.unproject([frame.right - canvas.left, frame.top - canvas.top]);
+function pickViewportBounds() {
+  const bounds = map.getBounds();
+  const sw = bounds.getSouthWest();
+  const ne = bounds.getNorthEast();
   // Translate both corners by the same amount when viewing another world copy.
   // A rectangle that straddles the antimeridian cannot be saved as one BBOX.
   const offset = 360 * Math.floor(((sw.lng + ne.lng) / 2 + 180) / 360);
@@ -200,13 +198,18 @@ function pickFrameBounds() {
   return [[west, sw.lat], [east, ne.lat]];
 }
 
-function updatePickFrame() {
+function updatePickViewport() {
   if (!state.pick.active || !map) return;
-  const bounds = pickFrameBounds();
+  const status = $('pick-viewport-status');
+  if (pickWorldwide) {
+    $('pick-confirm').disabled = false;
+    status.textContent = '全世界が対象です。';
+    return;
+  }
+  const bounds = pickViewportBounds();
   $('pick-confirm').disabled = !bounds;
-  const status = $('pick-frame-status');
   if (!bounds) {
-    status.textContent = '枠が日付変更線や地図の端をまたがないよう調整してください。';
+    status.textContent = '表示範囲が日付変更線や地図の端をまたがないよう調整してください。';
     return;
   }
   const [[west, south], [east, north]] = bounds;
@@ -217,14 +220,36 @@ function updatePickFrame() {
 }
 
 let restorePickGestures;
+let restoreWorldwideGestures;
+let pickWorldwide = false;
+
+function setPickWorldwide(worldwide) {
+  restoreWorldwideGestures?.();
+  restoreWorldwideGestures = null;
+  pickWorldwide = worldwide;
+  const button = $('pick-worldwide');
+  button.setAttribute('aria-pressed', String(worldwide));
+  $('map').inert = worldwide;
+  document.body.classList.toggle('pick-worldwide', worldwide);
+  if (worldwide && map) {
+    map.stop();
+    const handlers = ['dragPan', 'scrollZoom', 'boxZoom', 'dragRotate', 'keyboard',
+      'doubleClickZoom', 'touchZoomRotate', 'touchPitch'];
+    const enabled = handlers.map(name => map[name]).filter(handler => handler?.isEnabled());
+    enabled.forEach(handler => handler.disable());
+    restoreWorldwideGestures = () => enabled.forEach(handler => handler.enable());
+  }
+  updatePickViewport();
+}
 
 function finishPicking() {
   state.pick.active = false;
+  setPickWorldwide(false);
   restorePickGestures?.();
   restorePickGestures = null;
   document.body.classList.remove('picking');
   $('pick-controls').hidden = true;
-  $('pick-frame').hidden = true;
+  $('pick-worldwide').hidden = true;
   $('panel').hidden = false;
   map?.resize();
   drawPick();
@@ -1002,9 +1027,13 @@ async function mutate(path, body) {
 function updateAreaBox() {
   const box = $('form-area-summary');
   if (!box) return;
+  if ($('f-area-mode').value === 'worldwide') {
+    box.textContent = '場所指定なし（全世界）';
+    return;
+  }
   const area = pickedArea();
   if (!area) {
-    box.textContent = '未設定です。「地図で範囲を指定」を押し、地図を動かして対象を枠に合わせてください。';
+    box.textContent = '「地図で範囲を指定」を押し、地図に対象範囲を表示してください。';
     return;
   }
   const [[west, south], [east, north]] = areaBounds(area);
@@ -1017,7 +1046,8 @@ function openForm(existing) {
     return;
   }
   state.editingId = existing ? existing.id : null;
-  const bounds = areaBounds(existing?.area);
+  const bounds = existing ? areaBounds(existing.area)
+    : (state.room === 'map' && map?.getSource('request-pins') ? pickViewportBounds() : null);
   const worldwide = !!existing && !bounds;
   state.pick.corners = bounds || [];
   state.pick.active = false;
@@ -1063,37 +1093,25 @@ function openForm(existing) {
         <input id="f-reward" type="text" maxlength="300" value="${existing && existing.reward_text ? esc(existing.reward_text) : ''}" placeholder="例: 交通費実費を負担します">
         <span class="hint">金銭・物品・交通費負担などを自由に記載できます。受け渡しは当事者間で行い、ギルドは決済・支払い保証・仲介を行いません。</span>
       </label>
-      <label>対象エリア
-        <select id="f-area-mode">
-          <option value="area">地図で範囲を指定</option>
-          <option value="worldwide"${worldwide ? ' selected' : ''}>${WORLDWIDE_LABEL}</option>
-        </select>
-      </label>
-      <div id="f-area-options" class="area-box"${worldwide ? ' hidden' : ''}>
+      <input id="f-area-mode" type="hidden" value="${worldwide ? 'worldwide' : 'area'}">
+      <div class="area-box">
+        <strong>対象エリア</strong>
         <p id="form-area-summary" class="hint"></p>
         <button id="f-pick" class="btn btn-small" type="button">地図で範囲を指定</button>
-        <button id="f-pick-clear" class="btn btn-small" type="button">範囲をクリア</button>
-        <p class="hint">地図を移動・拡大縮小して、対象を枠に合わせます。</p>
       </div>
       <p class="error-text" id="form-error"></p>
       <button class="btn btn-primary" type="submit">${existing ? '保存する' : '投稿する'}</button>
     </form>`);
   updateAreaBox();
   drawPick();
-  if (bounds) fitToArea(existing.area);
+  if (existing && bounds) fitToArea(existing.area);
 
   const areaMode = $('f-area-mode');
-  areaMode.addEventListener('change', () => {
-    $('f-area-options').hidden = areaMode.value === 'worldwide';
-    $('form-error').textContent = '';
-    drawPick();
-  });
   $('f-pick').addEventListener('click', () => {
-    const selection = pickedArea();
     state.pick.active = true;
     $('panel').hidden = true;
     $('pick-controls').hidden = false;
-    $('pick-frame').hidden = false;
+    $('pick-worldwide').hidden = false;
     document.body.classList.add('picking');
     if (!ensureMap()) {
       finishPicking();
@@ -1112,17 +1130,11 @@ function openForm(existing) {
     };
     map.resize();
     map.jumpTo({ bearing: 0, pitch: 0 });
-    if (selection) map.fitBounds(areaBounds(selection), { padding: 100, maxZoom: 16, duration: 0 });
     drawPick();
-    updatePickFrame();
-    map.getCanvas().focus();
+    setPickWorldwide(areaMode.value === 'worldwide');
+    if (pickWorldwide) $('pick-worldwide').focus();
+    else map.getCanvas().focus();
   });
-  $('f-pick-clear').addEventListener('click', () => {
-    state.pick.active = false;
-    clearPickedArea();
-    updateAreaBox();
-  });
-
   $('request-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const needsArea = areaMode.value === 'area';
@@ -1161,12 +1173,14 @@ function openForm(existing) {
 }
 
 $('pick-cancel').addEventListener('click', finishPicking);
+$('pick-worldwide')?.addEventListener('click', () => setPickWorldwide(!pickWorldwide));
 $('pick-confirm')?.addEventListener('click', () => {
-  const bounds = pickFrameBounds();
-  if (!bounds) return;
-  state.pick.corners = bounds;
+  const bounds = pickWorldwide ? null : pickViewportBounds();
+  if (!pickWorldwide && !bounds) return;
+  $('f-area-mode').value = pickWorldwide ? 'worldwide' : 'area';
+  state.pick.corners = bounds || [];
   finishPicking();
-  toast('範囲を設定しました');
+  toast('対象範囲を設定しました');
 });
 
 // -------------------------------------------------------------------- auth
