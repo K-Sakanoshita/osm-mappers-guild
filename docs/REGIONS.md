@@ -3,6 +3,7 @@
 掲示板の初期値「全国・全地域」は、国内・海外・場所指定なし・判定対象外を含みます。依頼範囲が県境に触れる場合や複数の都道府県をまたぐ場合は、該当するすべての都道府県で検索できます。
 
 - `GET /requests?prefecture=27&quest_kind=single&status=open&limit=30` は大阪府と交差する募集中の単発依頼を返します。都道府県の値は ISO 3166-2 の `JP-` に続く `01`〜`47` です。
+- 同じ `prefecture` に `hokkaido-tohoku`（北海道・東北）、`kanto`（関東）、`chubu`（中部）、`kinki`（近畿）、`chugoku`（中国）、`shikoku`（四国）、`kyushu-okinawa`（九州・沖縄）を指定できます。地方内のいずれかの都道府県と交差する依頼が対象です。
 - `prefecture=overseas` は都道府県と交差せず、国外陸域データと交差する位置付き依頼です。海だけの範囲やデータのすき間は判定対象外です。
 - `prefecture=worldwide` は場所指定なしの依頼です。不明な値は HTTP 400 です。既存の `area=located|worldwide` と `bbox` は引き続き利用できます。地図室は表示範囲の `bbox` を使います。
 - 依頼レスポンスの `prefectures` は都道府県コード配列です。`region_status` は `japan`、`overseas`、`worldwide`、`unclassified`（判定対象外）、`pending`（未集計）です。境界ファイルを読み込めないとき、場所付き依頼の登録・範囲変更は HTTP 503 になります。

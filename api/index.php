@@ -270,6 +270,23 @@ function log_event(PDO $db, int $requestId, ?int $assignmentId, int $actorId, st
 }
 
 /** 参加状況から依頼ステータスを再計算する（completed と withdrawn は維持）。 */
+function request_difficulty($value): ?string
+{
+    if ($value !== null && !in_array($value, ['beginner', 'intermediate', 'advanced'], true)) {
+        fail(400, '難易度が不正です');
+    }
+    return $value;
+}
+
+function request_difficulty_factors($value): array
+{
+    $allowed = ['high_volume', 'field_survey', 'expert_knowledge'];
+    if (!is_array($value) || !array_is_list($value) || array_filter($value, fn($factor) => !in_array($factor, $allowed, true))) {
+        fail(400, '難しさの理由が不正です');
+    }
+    return array_values(array_intersect($allowed, $value));
+}
+
 function create_mapping_request(
     PDO $db,
     int $ownerId,
@@ -277,16 +294,18 @@ function create_mapping_request(
     string $description,
     string $category,
     ?string $reward,
-    ?array $area
+    ?array $area,
+    ?string $difficulty = null,
+    array $difficultyFactors = []
 ): int {
     $regions = request_region_codes($area);
     $ownTransaction = !$db->inTransaction();
     if ($ownTransaction) $db->beginTransaction();
     try {
         $stmt = $db->prepare('INSERT INTO requests
-            (user_id, title, description, category, reward_text, area_geojson, status, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        $stmt->execute([$ownerId, $title, $description, $category, $reward,
+            (user_id, title, description, category, difficulty, difficulty_factors, reward_text, area_geojson, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $stmt->execute([$ownerId, $title, $description, $category, $difficulty, json_encode($difficultyFactors, JSON_THROW_ON_ERROR), $reward,
             json_encode($area, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'open', now(), now()]);
         $id = (int)$db->lastInsertId();
         replace_request_regions($db, $id, $regions);
@@ -368,6 +387,7 @@ function list_assignment_counts(PDO $db, array $requestIds): array
 
 function present_request(array $row, array $counts = []): array
 {
+    $row['difficulty_factors'] = json_decode($row['difficulty_factors'] ?? '[]', true);
     $row['area'] = json_decode($row['area_geojson'], true);
     $regions = $row['region_codes'] ?? '';
     $row['prefectures'] = preg_split('/,/', $regions, -1, PREG_SPLIT_NO_EMPTY);
@@ -650,12 +670,28 @@ function route(PDO $db, array $config, string $method, string $route): void
             $region = $_GET['prefecture'];
             if ($region === 'worldwide') {
                 $where[] = "r.area_geojson = 'null'";
-            } elseif ($region === 'overseas' ||
-                (is_string($region) && preg_match('/\A(?:0[1-9]|[1-3][0-9]|4[0-7])\z/', $region))) {
-                $where[] = 'EXISTS (SELECT 1 FROM request_regions rr WHERE rr.request_id = r.id AND rr.region_code = ?)';
-                $args[] = $region;
             } else {
-                fail(400, 'prefecture の値が不正です');
+                $districts = [
+                    'hokkaido-tohoku' => [1, 7],
+                    'kanto' => [8, 14],
+                    'chubu' => [15, 23],
+                    'kinki' => [24, 30],
+                    'chugoku' => [31, 35],
+                    'shikoku' => [36, 39],
+                    'kyushu-okinawa' => [40, 47],
+                ];
+                if (is_string($region) && isset($districts[$region])) {
+                    [$first, $last] = $districts[$region];
+                    $codes = array_map(fn($n) => sprintf('%02d', $n), range($first, $last));
+                } elseif ($region === 'overseas' ||
+                    (is_string($region) && preg_match('/\A(?:0[1-9]|[1-3][0-9]|4[0-7])\z/', $region))) {
+                    $codes = [$region];
+                } else {
+                    fail(400, 'prefecture の値が不正です');
+                }
+                $placeholders = implode(', ', array_fill(0, count($codes), '?'));
+                $where[] = "EXISTS (SELECT 1 FROM request_regions rr WHERE rr.request_id = r.id AND rr.region_code IN ($placeholders))";
+                array_push($args, ...$codes);
             }
         }
         $participating = ($_GET['participating'] ?? '') === 'me';
@@ -751,7 +787,8 @@ function route(PDO $db, array $config, string $method, string $route): void
             fail(400, '対象エリアは矩形（ポリゴン）で指定してください');
         }
         $id = create_mapping_request($db, (int)$me['id'], trim($b['title']), $b['description'], $b['category'],
-            $reward !== null ? trim($reward) : null, $area);
+            $reward !== null ? trim($reward) : null, $area, request_difficulty($b['difficulty'] ?? null),
+            request_difficulty_factors(array_key_exists('difficulty_factors', $b) ? $b['difficulty_factors'] : []));
         out(['request' => present_request(fetch_request($db, $id))], 201);
     }
 
@@ -853,6 +890,14 @@ function route(PDO $db, array $config, string $method, string $route): void
                 }
                 $fields[] = 'category = ?';
                 $args[] = $b['category'];
+            }
+            if (array_key_exists('difficulty', $b)) {
+                $fields[] = 'difficulty = ?';
+                $args[] = request_difficulty($b['difficulty']);
+            }
+            if (array_key_exists('difficulty_factors', $b)) {
+                $fields[] = 'difficulty_factors = ?';
+                $args[] = json_encode(request_difficulty_factors($b['difficulty_factors']), JSON_THROW_ON_ERROR);
             }
             if (array_key_exists('reward_text', $b)) {
                 if ($b['reward_text'] !== null && !valid_text($b['reward_text'], 1, 300)) {

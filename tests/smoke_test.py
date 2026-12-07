@@ -831,6 +831,8 @@ check("record: wildcard characters are literal in title search",
 
 # --- Region intersection, real writes, backfill and pre-pagination filtering.
 region_cases = [
+    ("Sapporo", rectangle(141.34, 43.05, 141.36, 43.07), ["01"], "japan"),
+    ("Sendai", rectangle(140.86, 38.26, 140.89, 38.28), ["04"], "japan"),
     ("Osaka", RECT, ["27"], "japan"),
     ("Osaka Kyoto", rectangle(135.63, 34.88, 135.72, 34.92), ["26", "27"], "japan"),
     ("Ishigaki", rectangle(124.10, 24.33, 124.19, 24.37), ["47"], "japan"),
@@ -851,10 +853,13 @@ region_query = "/requests?" + urlencode({
 })
 for code, expected in [("27", ["Osaka", "Osaka Kyoto"]), ("26", ["Osaka Kyoto"]),
                        ("47", ["Ishigaki"]), ("overseas", ["New York"]),
-                       ("worldwide", ["Without location"]), ("01", [])]:
+                       ("worldwide", ["Without location"]), ("01", ["Sapporo"]),
+                       ("hokkaido-tohoku", ["Sapporo", "Sendai"]),
+                       ("kinki", ["Osaka", "Osaka Kyoto"]), ("kyushu-okinawa", ["Ishigaki"]),
+                       ("shikoku", [])]:
     s, d = call(anon, "GET", region_query + "&prefecture=" + code)
-    check(f"regions: filter {code}", s == 200 and {row["id"] for row in d["requests"]} ==
-          {region_ids[name] for name in expected}, d)
+    check(f"regions: filter {code}", s == 200 and sorted(row["id"] for row in d["requests"]) ==
+          sorted(region_ids[name] for name in expected), d)
 check("regions: unknown, unpadded, and array values rejected",
       all(call(anon, "GET", "/requests?" + query)[0] == 400
           for query in ["prefecture=48", "prefecture=1", "prefecture[]=27"]))
@@ -883,7 +888,7 @@ check("regions: legacy requests are backfilled", result.returncode == 0 and
 cursor = None
 seen = set()
 for _ in range(4):
-    s, d = call(anon, "GET", "/requests?prefecture=27&q=Region+pagination&limit=30" +
+    s, d = call(anon, "GET", "/requests?prefecture=kinki&q=Region+pagination&limit=30" +
                 ("&" + urlencode({"cursor": cursor}) if cursor else ""))
     if s != 200:
         break
@@ -891,6 +896,35 @@ for _ in range(4):
     cursor = d["next_cursor"]
 check("regions: filter before pagination, returning all 105 matching requests",
       s == 200 and len(seen) == 105 and cursor is None)
+
+# --- Manual difficulty and backward compatibility.
+body = {"title": "Difficulty fixture", "description": "test", "category": "建物", "difficulty": "beginner"}
+s, d = call(A, "POST", "/requests", body, csrfA)
+check("difficulty: set on creation", s == 201 and d["request"]["difficulty"] == "beginner", d)
+difficulty_url = f"/requests/{d['request']['id']}"
+s, d = call(A, "PATCH", difficulty_url, {"difficulty": "advanced"}, csrfA)
+check("difficulty: change via owner edit", s == 200 and d["request"]["difficulty"] == "advanced", d)
+s, d = call(anon, "GET", "/requests?q=Difficulty+fixture")
+check("difficulty: exposed on the board", s == 200 and d["requests"][0]["difficulty"] == "advanced", d)
+s, d = call(A, "PATCH", difficulty_url, {"difficulty": None}, csrfA)
+check("difficulty: clear to unset", s == 200 and d["request"]["difficulty"] is None, d)
+check("difficulty: invalid values rejected", call(A, "PATCH", difficulty_url, {"difficulty": []}, csrfA)[0] == 400
+      and call(A, "POST", "/requests", dict(body, difficulty="expert"), csrfA)[0] == 400)
+s, d = call(anon, "GET", f"/requests/{region_ids['Osaka']}")
+check("difficulty: existing requests default to unset", s == 200 and d["request"]["difficulty"] is None, d)
+
+s, d = call(A, "POST", "/requests", dict(body, difficulty_factors=["expert_knowledge", "high_volume"]), csrfA)
+check("difficulty factors: save multiple values", s == 201 and
+      d["request"]["difficulty_factors"] == ["high_volume", "expert_knowledge"], d)
+factor_url = f"/requests/{d['request']['id']}"
+s, d = call(A, "PATCH", factor_url, {"difficulty_factors": ["field_survey"]}, csrfA)
+check("difficulty factors: replace the previous choices", s == 200 and
+      d["request"]["difficulty_factors"] == ["field_survey"] and d["request"]["difficulty"] == "beginner", d)
+s, d = call(A, "PATCH", factor_url, {"difficulty_factors": []}, csrfA)
+check("difficulty factors: clear all choices", s == 200 and d["request"]["difficulty_factors"] == [], d)
+check("difficulty factors: reject invalid values", all(
+    call(A, "PATCH", factor_url, {"difficulty_factors": value}, csrfA)[0] == 400
+    for value in [None, ["unknown"], [["field_survey"]], {"factor": "field_survey"}]))
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

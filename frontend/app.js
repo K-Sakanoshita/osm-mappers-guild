@@ -20,6 +20,12 @@ const ASSIGNMENT_LABELS = {
   approved: '承認済み',
 };
 const QUEST_KINDS = { single: '単発', daily: 'デイリー', weekly: 'ウィークリー', monthly: 'マンスリー' };
+const DIFFICULTIES = { beginner: '初級', intermediate: '中級', advanced: '上級' };
+const DIFFICULTY_FACTORS = {
+  high_volume: '作業量が多い',
+  field_survey: '現地調査に手間がかかる',
+  expert_knowledge: '専門知識が必要',
+};
 const EVENT_LABELS = {
   create: '依頼を投稿',
   edit: '依頼を編集',
@@ -39,7 +45,7 @@ const state = {
   requests: [],
   room: 'board',
   detail: null,
-  pick: { active: false, corners: [], previousCorners: [] },
+  pick: { active: false, corners: [] },
   editingId: null,
 };
 
@@ -82,7 +88,6 @@ async function api(path, opts = {}) {
 // --------------------------------------------------------------------- map
 
 let map;
-const rangePickClicks = new WeakSet();
 
 function ensureMap() {
   if (map) return map;
@@ -135,19 +140,8 @@ function ensureMap() {
     }
   });
 
-  map.on('click', (e) => {
-    if (!state.pick.active) return;
-    rangePickClicks.add(e.originalEvent);
-    state.pick.corners.push([e.lngLat.lng, e.lngLat.lat]);
-    if (state.pick.corners.length === 2) {
-      drawPick();
-      finishPicking();
-      updateAreaBox();
-      toast('範囲を設定しました');
-    } else {
-      $('pick-instruction').textContent = 'もう1点（対角）をタップしてください';
-    }
-  });
+  map.on('move', updatePickFrame);
+  map.on('resize', updatePickFrame);
   return map;
 }
 
@@ -163,7 +157,7 @@ function rectPolygon(a, b) {
 function drawPick() {
   const src = map?.getSource('pick');
   if (!src) return;
-  if ($('f-area-mode')?.value !== 'worldwide' && state.pick.corners.length === 2) {
+  if (!state.pick.active && $('f-area-mode')?.value !== 'worldwide' && state.pick.corners.length === 2) {
     const poly = rectPolygon(state.pick.corners[0], state.pick.corners[1]);
     src.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: poly, properties: {} }] });
   } else {
@@ -181,12 +175,53 @@ function clearPickedArea() {
   drawPick();
 }
 
+function pickFrameBounds() {
+  const frame = $('pick-frame').getBoundingClientRect();
+  const canvas = map.getCanvas().getBoundingClientRect();
+  if (!frame.width || !frame.height) return null;
+  const sw = map.unproject([frame.left - canvas.left, frame.bottom - canvas.top]);
+  const ne = map.unproject([frame.right - canvas.left, frame.top - canvas.top]);
+  // Translate both corners by the same amount when viewing another world copy.
+  // A rectangle that straddles the antimeridian cannot be saved as one BBOX.
+  const offset = 360 * Math.floor(((sw.lng + ne.lng) / 2 + 180) / 360);
+  const west = sw.lng - offset;
+  const east = ne.lng - offset;
+  if (west < -180 || east > 180 || west >= east || sw.lat < -85 || ne.lat > 85 || sw.lat >= ne.lat) {
+    return null;
+  }
+  return [[west, sw.lat], [east, ne.lat]];
+}
+
+function updatePickFrame() {
+  if (!state.pick.active || !map) return;
+  const bounds = pickFrameBounds();
+  $('pick-confirm').disabled = !bounds;
+  const status = $('pick-frame-status');
+  if (!bounds) {
+    status.textContent = '枠が日付変更線や地図の端をまたがないよう調整してください。';
+    return;
+  }
+  const [[west, south], [east, north]] = bounds;
+  const width = 111.32 * (east - west) * Math.cos((north + south) / 2 * Math.PI / 180);
+  const height = 111.32 * (north - south);
+  const length = km => km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`;
+  status.textContent = `約 ${length(width)} × ${length(height)}`;
+}
+
+let restorePickGestures;
+
 function finishPicking() {
   state.pick.active = false;
+  restorePickGestures?.();
+  restorePickGestures = null;
   document.body.classList.remove('picking');
   $('pick-controls').hidden = true;
+  $('pick-frame').hidden = true;
   $('panel').hidden = false;
   map?.resize();
+  drawPick();
+  updateAreaBox();
+  $('f-pick').focus();
 }
 
 function addRequestLayers() {
@@ -215,14 +250,14 @@ function addRequestLayers() {
     map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
   }
   map.on('click', 'request-point', (e) => {
-    if (state.pick.active || state.room !== 'map' || rangePickClicks.has(e.originalEvent)) return;
+    if (state.pick.active || state.room !== 'map') return;
     const ids = new Set(e.features.map((feature) => feature.properties.id));
     const requests = state.requests.filter((request) => ids.has(request.id));
     if (requests.length === 1) openDetail(requests[0].id);
     else if (requests.length > 1) openOverlappingRequests(requests);
   });
   map.on('click', 'request-clusters', async (e) => {
-    if (state.pick.active || state.room !== 'map' || state.requests.length === 0 || rangePickClicks.has(e.originalEvent)) return;
+    if (state.pick.active || state.room !== 'map' || state.requests.length === 0) return;
     const revision = listRevision;
     const feature = e.features[0];
     const [lng, lat] = feature.geometry.coordinates;
@@ -292,6 +327,55 @@ function fitToArea(area) {
   if (bounds) map?.fitBounds(bounds, { padding: 60, maxZoom: 16 });
 }
 
+let cardMapPreview;
+
+function closeCardMapPreview() {
+  if (!cardMapPreview) return;
+  const { preview, panel, button } = cardMapPreview;
+  cardMapPreview = null;
+  preview?.remove();
+  panel.hidden = true;
+  button.setAttribute('aria-expanded', 'false');
+}
+
+function toggleCardMapPreview(button, area) {
+  const wasOpen = cardMapPreview?.button === button;
+  closeCardMapPreview();
+  const bounds = areaBounds(area);
+  if (wasOpen || !bounds) return;
+  const panel = $(button.getAttribute('aria-controls'));
+  const status = panel.querySelector('.card-map-status');
+  panel.hidden = false;
+  button.setAttribute('aria-expanded', 'true');
+  status.textContent = '地図を読み込み中…';
+  const active = { panel, button, preview: null };
+  cardMapPreview = active;
+  try {
+    const preview = new maplibregl.Map({
+      container: panel.querySelector('.card-map-canvas'),
+      style: './tiles/osmfj_poi.json',
+      bounds,
+      fitBoundsOptions: { padding: 24, maxZoom: 16 },
+      interactive: false,
+      attributionControl: { compact: false },
+    });
+    active.preview = preview;
+    preview.once('load', () => {
+      preview.addSource('request-area', { type: 'geojson', data: { type: 'Feature', geometry: area, properties: {} } });
+      preview.addLayer({ id: 'request-area-fill', type: 'fill', source: 'request-area',
+        paint: { 'fill-color': '#7d3041', 'fill-opacity': 0.24 } });
+      preview.addLayer({ id: 'request-area-line', type: 'line', source: 'request-area',
+        paint: { 'line-color': '#7d3041', 'line-width': 2 } });
+      status.textContent = '';
+    });
+    preview.on('error', () => {
+      if (!preview.loaded()) status.textContent = '地図を読み込めませんでした。';
+    });
+  } catch {
+    status.textContent = '地図を読み込めませんでした。';
+  }
+}
+
 // -------------------------------------------------------------------- list
 
 let listRevision = 0;
@@ -309,6 +393,7 @@ function loadRequests({ debounce = false, restore = false } = {}) {
     clearTimeout(listTimer);
     listBusy = false;
     listQuery = '';
+    closeCardMapPreview();
     $('request-list').innerHTML = '';
     $('request-list-status').textContent = map ? '地図を読み込み中…' : '地図を読み込めませんでした。';
     $('request-list-more').hidden = true;
@@ -336,6 +421,7 @@ function loadRequests({ debounce = false, restore = false } = {}) {
   listCursor = null;
   listBusy = false;
   state.requests = [];
+  closeCardMapPreview();
   $('request-list').innerHTML = '';
   const cached = roomCache.get(state.room);
   if (restore && cached?.query === query) {
@@ -401,27 +487,45 @@ function updateRequestListStatus(params) {
   $('request-list-more').disabled = false;
 }
 
+function renderDifficultyFactors(factors = []) {
+  return factors.filter(value => Object.hasOwn(DIFFICULTY_FACTORS, value))
+    .map(value => `<span class="card-factor">${DIFFICULTY_FACTORS[value]}</span>`).join('');
+}
+
 function renderList(requests) {
   const el = $('request-list');
   const regions = new Map(Array.from($('filter-prefecture')?.options ?? [], option => [option.value, option.text]));
   el.insertAdjacentHTML('beforeend', requests.map((r) => `
     <article class="request-card" data-id="${Number(r.id)}">
       <h3><button class="request-title" type="button">${esc(r.title)}</button></h3>
-      <div class="meta">
+      <div class="meta card-tags">
         <span class="badge badge-${esc(r.status)}">${esc(STATUS_LABELS[r.status] || r.status)}</span>
         <span>${esc(QUEST_KINDS[r.quest_kind] || QUEST_KINDS.single)}</span>
-        <span>${esc(r.category)}</span>
+        <span class="card-category">${esc(r.category)}</span>
+        ${Object.hasOwn(DIFFICULTIES, r.difficulty) ? `<span class="card-difficulty">難易度 ${DIFFICULTIES[r.difficulty]}</span>` : ''}
+        ${renderDifficultyFactors(r.difficulty_factors)}
         ${r.area == null ? '<span>場所指定なし</span>' : ''}
         ${r.region_status === 'overseas' ? '<span>日本国外</span>' : ''}
         ${(r.prefectures ?? []).map(code => regions.get(code)).filter(Boolean).map(name => `<span>${esc(name)}</span>`).join('')}
+      </div>
+      <p class="desc">${esc(r.description)}</p>
+      <div class="meta card-activity">
         <span>依頼者: ${esc(r.owner_name)}</span>
         <span>参加 ${Number(r.participant_count || 0)} 人</span>
         ${Number(r.reported_count || 0) >= 1 ? `<span class="badge badge-awaiting_review">確認待ち ${Number(r.reported_count)} 件</span>` : ''}
         ${Number(r.approved_count || 0) >= 1 ? `<span class="badge badge-approved">承認済み ${Number(r.approved_count)} 名</span>` : ''}
-        <span>依頼へのいいね ${Number(r.support_count || 0)} 件</span>
+        <span>いいね ${Number(r.support_count || 0)} 件</span>
       </div>
-      <p class="desc">${esc(r.description)}</p>
-      ${state.room === 'board' && r.area ? '<button class="btn btn-small" type="button" data-view-on-map>地図で見る</button>' : ''}
+      ${state.room === 'board' && r.area ? `
+        <div class="card-map-actions">
+          <button class="btn btn-small" type="button" data-card-map aria-expanded="false"
+            aria-controls="card-map-${Number(r.id)}">範囲プレビュー</button>
+          <button class="btn btn-small" type="button" data-view-on-map>地図室で見る</button>
+        </div>
+        <div class="card-map-panel" id="card-map-${Number(r.id)}" hidden>
+          <div class="card-map-canvas" role="group" aria-label="依頼の対象範囲"></div>
+          <p class="card-map-status" role="status"></p>
+        </div>` : ''}
     </article>`).join(''));
 }
 
@@ -657,6 +761,8 @@ function renderDetail() {
     <div class="meta">
       <span class="badge badge-${esc(r.status)}">${esc(STATUS_LABELS[r.status] || r.status)}</span>
       <span>${esc(r.category)}</span>
+      ${Object.hasOwn(DIFFICULTIES, r.difficulty) ? `<span class="card-difficulty">難易度 ${DIFFICULTIES[r.difficulty]}</span>` : ''}
+      ${renderDifficultyFactors(r.difficulty_factors)}
       ${r.area == null ? `<span>${WORLDWIDE_LABEL}</span>` : ''}
       <span>依頼者: ${esc(r.owner_name)}</span>
       <span>参加 ${Number(r.participant_count || 0)} 人</span>
@@ -886,7 +992,7 @@ function updateAreaBox() {
   if (!box) return;
   const area = pickedArea();
   if (!area) {
-    box.textContent = '未設定です。「地図で範囲を指定」を押し、地図で対角の2点を選んでください。';
+    box.textContent = '未設定です。「地図で範囲を指定」を押し、地図を動かして対象を枠に合わせてください。';
     return;
   }
   const [[west, south], [east, north]] = areaBounds(area);
@@ -915,6 +1021,19 @@ function openForm(existing) {
           ${state.categories.map((c) => `<option value="${esc(c)}" ${existing && existing.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
         </select>
       </label>
+      <label>難易度
+        <select id="f-difficulty">
+          <option value="">未設定</option>
+          ${Object.entries(DIFFICULTIES).map(([value, label]) =>
+            `<option value="${value}"${existing?.difficulty === value ? ' selected' : ''}>${label}</option>`).join('')}
+        </select>
+      </label>
+      <fieldset class="difficulty-factors">
+        <legend>難しさの理由（複数選択可）</legend>
+        ${Object.entries(DIFFICULTY_FACTORS).map(([value, label]) => `
+          <label><input type="checkbox" name="difficulty_factors" value="${value}"
+            ${existing?.difficulty_factors?.includes(value) ? 'checked' : ''}> ${label}</label>`).join('')}
+      </fieldset>
       <label>説明
         <textarea id="f-description" rows="7" required maxlength="5000" placeholder="確認・編集してほしい内容を書いてください">${existing ? esc(existing.description) : ''}</textarea>
       </label>
@@ -932,7 +1051,7 @@ function openForm(existing) {
         <p id="form-area-summary" class="hint"></p>
         <button id="f-pick" class="btn btn-small" type="button">地図で範囲を指定</button>
         <button id="f-pick-clear" class="btn btn-small" type="button">範囲をクリア</button>
-        <p class="hint">地図に切り替わります。対角の2点を選んでください。</p>
+        <p class="hint">地図を移動・拡大縮小して、対象を枠に合わせます。</p>
       </div>
       <p class="error-text" id="form-error"></p>
       <button class="btn btn-primary" type="submit">${existing ? '保存する' : '投稿する'}</button>
@@ -948,21 +1067,33 @@ function openForm(existing) {
     drawPick();
   });
   $('f-pick').addEventListener('click', () => {
-    state.pick.previousCorners = state.pick.corners.map((corner) => [...corner]);
-    state.pick.corners = [];
+    const selection = pickedArea();
     state.pick.active = true;
-    drawPick();
     $('panel').hidden = true;
-    $('pick-instruction').textContent = '地図で1点目をタップしてください';
     $('pick-controls').hidden = false;
+    $('pick-frame').hidden = false;
     document.body.classList.add('picking');
     if (!ensureMap()) {
-      state.pick.corners = state.pick.previousCorners;
       finishPicking();
       $('form-error').textContent = '地図を読み込めませんでした。';
       return;
     }
+    const rotateEnabled = map.dragRotate.isEnabled();
+    const pitchEnabled = map.touchPitch.isEnabled();
+    map.dragRotate.disable();
+    map.touchZoomRotate.disableRotation();
+    map.touchPitch.disable();
+    restorePickGestures = () => {
+      if (rotateEnabled) map.dragRotate.enable();
+      if (pitchEnabled) map.touchPitch.enable();
+      map.touchZoomRotate.enableRotation();
+    };
     map.resize();
+    map.jumpTo({ bearing: 0, pitch: 0 });
+    if (selection) map.fitBounds(areaBounds(selection), { padding: 100, maxZoom: 16, duration: 0 });
+    drawPick();
+    updatePickFrame();
+    map.getCanvas().focus();
   });
   $('f-pick-clear').addEventListener('click', () => {
     state.pick.active = false;
@@ -982,6 +1113,8 @@ function openForm(existing) {
       title: $('f-title').value,
       category: $('f-category').value,
       description: $('f-description').value,
+      difficulty: $('f-difficulty').value || null,
+      difficulty_factors: new FormData(ev.currentTarget).getAll('difficulty_factors'),
       reward_text: $('f-reward').value.trim() === '' ? null : $('f-reward').value,
       area,
     };
@@ -1004,11 +1137,13 @@ function openForm(existing) {
   });
 }
 
-$('pick-cancel').addEventListener('click', () => {
-  state.pick.corners = state.pick.previousCorners;
-  drawPick();
+$('pick-cancel').addEventListener('click', finishPicking);
+$('pick-confirm')?.addEventListener('click', () => {
+  const bounds = pickFrameBounds();
+  if (!bounds) return;
+  state.pick.corners = bounds;
   finishPicking();
-  updateAreaBox();
+  toast('範囲を設定しました');
 });
 
 // -------------------------------------------------------------------- auth
@@ -1122,6 +1257,12 @@ $('request-list').addEventListener('click', (event) => {
   const card = event.target.closest('.request-card');
   if (!card) return;
   const id = Number(card.dataset.id);
+  const previewButton = event.target.closest('[data-card-map]');
+  if (previewButton) {
+    toggleCardMapPreview(previewButton, state.requests.find(item => item.id === id)?.area);
+    return;
+  }
+  if (event.target.closest('.card-map-panel')) return;
   if (event.target.closest('[data-view-on-map]')) {
     const request = state.requests.find(item => item.id === id);
     if (request?.area) {

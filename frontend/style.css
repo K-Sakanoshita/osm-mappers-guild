@@ -102,13 +102,22 @@ body {
 .map-wrap { position: relative; min-height: 320px; }
 #map { position: absolute; inset: 0; }
 body.picking .map-wrap { position: fixed; inset: 0; z-index: 60; }
+.pick-frame {
+  position: absolute; z-index: 1; top: 43%; left: 50%; transform: translate(-50%, -50%);
+  width: min(72%, 560px); height: min(43%, 340px); border: 2px solid #fff;
+  outline: 2px solid var(--primary); box-shadow: 0 0 0 200vmax #24181159;
+  pointer-events: none;
+}
 .pick-controls {
-  position: fixed; top: 12px; left: 12px; right: 60px; z-index: 70;
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 10px; border-radius: 8px; background: #fff;
+  position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 70;
+  transform: translateX(-50%); width: min(calc(100% - 24px), 540px);
+  display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--paper);
   box-shadow: 0 2px 12px rgba(0,0,0,.25); font-size: 14px;
 }
-.pick-controls[hidden] { display: none; }
+#pick-frame-status { margin: 4px 0 0; color: var(--muted); }
+.pick-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.pick-actions .btn { min-height: 44px; }
+.pick-controls[hidden], .pick-frame[hidden] { display: none; }
 
 .panel {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw);
@@ -172,7 +181,6 @@ body.picking .map-wrap { position: fixed; inset: 0; z-index: 60; }
   .panel h2 { padding-right: 48px; }
   .panel .btn { min-height: 44px; }
   .form input[type="text"], .form select, .form textarea, .panel textarea { font-size: 16px; max-width: 100%; }
-  .pick-controls { top: max(12px, env(safe-area-inset-top)); }
 }
 
 .social-stat { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin: 8px 0; }
@@ -349,7 +357,20 @@ a.btn { display: inline-flex; align-items: center; }
 .guild-board-mode .filters { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .guild-board-mode .request-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 12px; }
 .guild-board-mode .request-card { margin: 0; }
-.guild-board-mode [data-view-on-map] { margin-top: 10px; }
+.guild-board-mode .request-card h3 { font-size: 18px; margin-bottom: 9px; }
+.card-tags { align-items: center; }
+.card-category { padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: #f5e8cf; font-weight: 600; }
+.card-factor { border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; }
+.difficulty-factors { border: 1px solid var(--border); border-radius: 5px; margin: 0; }
+.form .difficulty-factors label { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.card-difficulty { color: var(--map-blue); font-weight: 600; }
+.request-card .card-activity { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; }
+.card-map-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.card-map-actions .btn { min-height: 40px; }
+.card-map-panel { position: relative; margin-top: 8px; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+.card-map-canvas { height: 152px; background: var(--bg); }
+.card-map-status { position: absolute; inset: 6px auto auto 6px; margin: 0; padding: 4px 8px; background: var(--paper); }
+.card-map-status:empty { display: none; }
 .guild-map-mode .layout { grid-template-columns: minmax(260px, 330px) minmax(0, 1fr); }
 .record-tabs { display: flex; gap: 8px; margin: 12px 0; }
 .record-tabs .btn { flex: 1; min-height: 44px; padding-inline: 6px; }

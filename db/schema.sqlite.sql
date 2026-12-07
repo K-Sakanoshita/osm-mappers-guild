@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS requests (
   description  TEXT NOT NULL,
   category     TEXT NOT NULL,
   quest_kind   VARCHAR(16) NOT NULL DEFAULT 'single',
+  difficulty   VARCHAR(16) NULL,
+  difficulty_factors TEXT NULL,
   reward_text  TEXT,
   area_geojson TEXT NOT NULL,
   status       TEXT NOT NULL DEFAULT 'open',

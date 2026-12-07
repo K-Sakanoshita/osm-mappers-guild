@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261207-3">
+<link rel="stylesheet" href="./style.css?v=20261207-7">
 </head>
 <body class="guild-home guild-board-mode">
 <header class="app-header">
@@ -69,6 +69,7 @@
         <select id="filter-prefecture">
           <option value="">全国・全地域</option>
           <optgroup label="北海道・東北">
+            <option value="hokkaido-tohoku">北海道・東北（全域）</option>
             <option value="01">北海道</option>
             <option value="02">青森県</option>
             <option value="03">岩手県</option>
@@ -78,6 +79,7 @@
             <option value="07">福島県</option>
           </optgroup>
           <optgroup label="関東">
+            <option value="kanto">関東（全域）</option>
             <option value="08">茨城県</option>
             <option value="09">栃木県</option>
             <option value="10">群馬県</option>
@@ -87,6 +89,7 @@
             <option value="14">神奈川県</option>
           </optgroup>
           <optgroup label="中部">
+            <option value="chubu">中部（全域）</option>
             <option value="15">新潟県</option>
             <option value="16">富山県</option>
             <option value="17">石川県</option>
@@ -98,6 +101,7 @@
             <option value="23">愛知県</option>
           </optgroup>
           <optgroup label="近畿">
+            <option value="kinki">近畿（全域）</option>
             <option value="24">三重県</option>
             <option value="25">滋賀県</option>
             <option value="26">京都府</option>
@@ -107,6 +111,7 @@
             <option value="30">和歌山県</option>
           </optgroup>
           <optgroup label="中国">
+            <option value="chugoku">中国（全域）</option>
             <option value="31">鳥取県</option>
             <option value="32">島根県</option>
             <option value="33">岡山県</option>
@@ -114,12 +119,14 @@
             <option value="35">山口県</option>
           </optgroup>
           <optgroup label="四国">
+            <option value="shikoku">四国（全域）</option>
             <option value="36">徳島県</option>
             <option value="37">香川県</option>
             <option value="38">愛媛県</option>
             <option value="39">高知県</option>
           </optgroup>
           <optgroup label="九州・沖縄">
+            <option value="kyushu-okinawa">九州・沖縄（全域）</option>
             <option value="40">福岡県</option>
             <option value="41">佐賀県</option>
             <option value="42">長崎県</option>
@@ -147,6 +154,7 @@
   </aside>
   <section class="map-wrap" aria-label="地図室">
     <div id="map"></div>
+    <div id="pick-frame" class="pick-frame" hidden aria-hidden="true"></div>
     <p id="map-status" class="map-status" role="status" hidden></p>
   </section>
 </main>
@@ -157,13 +165,20 @@
 </div>
 
 <div id="pick-controls" class="pick-controls" hidden>
-  <span id="pick-instruction" role="status"></span>
-  <button id="pick-cancel" class="btn btn-small" type="button">キャンセル</button>
+  <div>
+    <strong>対象範囲を指定</strong>
+    <div>地図を動かし、対象を枠に合わせてください。</div>
+    <p id="pick-frame-status"></p>
+  </div>
+  <div class="pick-actions">
+    <button id="pick-cancel" class="btn" type="button">キャンセル</button>
+    <button id="pick-confirm" class="btn btn-primary" type="button">この範囲にする</button>
+  </div>
 </div>
 <div id="toast" class="toast" hidden></div>
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261207-3"></script>
+<script src="./app.js?v=20261207-7"></script>
 </body>
 </html>
