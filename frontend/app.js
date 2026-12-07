@@ -322,8 +322,11 @@ function loadRequests({ debounce = false, restore = false } = {}) {
   if (inMap) {
     params.set('area', 'located');
     params.set('bbox', viewportBbox().join(','));
-  } else if ($('filter-area')?.value) {
-    params.set('area', $('filter-area').value);
+  } else {
+    const region = $('filter-prefecture')?.value;
+    const keyword = $('filter-keyword')?.value?.trim();
+    if (region) params.set('prefecture', region);
+    if (keyword) params.set('q', keyword);
   }
   const query = params.toString();
   if (debounce && query === listQuery) return;
@@ -400,6 +403,7 @@ function updateRequestListStatus(params) {
 
 function renderList(requests) {
   const el = $('request-list');
+  const regions = new Map(Array.from($('filter-prefecture')?.options ?? [], option => [option.value, option.text]));
   el.insertAdjacentHTML('beforeend', requests.map((r) => `
     <article class="request-card" data-id="${Number(r.id)}">
       <h3><button class="request-title" type="button">${esc(r.title)}</button></h3>
@@ -407,7 +411,9 @@ function renderList(requests) {
         <span class="badge badge-${esc(r.status)}">${esc(STATUS_LABELS[r.status] || r.status)}</span>
         <span>${esc(QUEST_KINDS[r.quest_kind] || QUEST_KINDS.single)}</span>
         <span>${esc(r.category)}</span>
-        ${r.area == null ? `<span>${WORLDWIDE_LABEL}</span>` : ''}
+        ${r.area == null ? '<span>場所指定なし</span>' : ''}
+        ${r.region_status === 'overseas' ? '<span>日本国外</span>' : ''}
+        ${(r.prefectures ?? []).map(code => regions.get(code)).filter(Boolean).map(name => `<span>${esc(name)}</span>`).join('')}
         <span>依頼者: ${esc(r.owner_name)}</span>
         <span>参加 ${Number(r.participant_count || 0)} 人</span>
         ${Number(r.reported_count || 0) >= 1 ? `<span class="badge badge-awaiting_review">確認待ち ${Number(r.reported_count)} 件</span>` : ''}
@@ -1128,9 +1134,11 @@ $('request-list').addEventListener('click', (event) => {
 $('request-list-more').addEventListener('click', () => {
   if (!$('request-list-more').hidden) return loadRequestPage(listRevision);
 });
-for (const field of ['status', 'category', 'kind', 'area']) {
+for (const field of ['status', 'category', 'kind', 'prefecture']) {
   $('filter-' + field)?.addEventListener('change', () => loadRequests());
 }
+
+$('filter-keyword')?.addEventListener('input', () => loadRequests({ debounce: true }));
 
 function setGuildRoom(room, targetArea = null) {
   if (room === state.room && !targetArea) return;
@@ -1142,6 +1150,8 @@ function setGuildRoom(room, targetArea = null) {
   $('nav-map').setAttribute('aria-pressed', String(room === 'map'));
   $('nav-board').setAttribute('aria-pressed', String(room === 'board'));
   $('board-location').hidden = room === 'map';
+  $('board-keyword').hidden = room === 'map';
+  $('board-region-source').hidden = room === 'map';
   $('map-list-toggle').hidden = room !== 'map';
   $('request-list-heading').textContent = room === 'map' ? '地図室の検索' : '依頼掲示板';
   if (room === 'map') {

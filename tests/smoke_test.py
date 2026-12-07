@@ -55,6 +55,12 @@ def check(name, cond, extra=""):
         failed += 1
         print(f"FAIL  {name} {extra}")
 
+def rectangle(west, south, east, north):
+    return {"type": "Polygon", "coordinates": [[
+        [west, south], [east, south], [east, north], [west, north], [west, south],
+    ]]}
+
+
 RECT = {"type": "Polygon", "coordinates": [[[135.49, 34.68], [135.52, 34.68], [135.52, 34.71], [135.49, 34.71], [135.49, 34.68]]]}
 
 with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
@@ -822,6 +828,69 @@ for attempt in range(4):
 check("record: all 105 matching records available through cursor pagination", s == 200 and len(seen) == 105 and cursor is None)
 check("record: wildcard characters are literal in title search",
       call(anon, "GET", "/requests?" + urlencode({"q": "Record volume %"}))[1]["requests"] == [])
+
+# --- Region intersection, real writes, backfill and pre-pagination filtering.
+region_cases = [
+    ("Osaka", RECT, ["27"], "japan"),
+    ("Osaka Kyoto", rectangle(135.63, 34.88, 135.72, 34.92), ["26", "27"], "japan"),
+    ("Ishigaki", rectangle(124.10, 24.33, 124.19, 24.37), ["47"], "japan"),
+    ("New York", rectangle(-74.01, 40.70, -73.98, 40.74), [], "overseas"),
+    ("Pacific", rectangle(-150, 0, -149, 1), [], "unclassified"),
+    ("Without location", None, [], "worldwide"),
+]
+region_ids = {}
+for name, area, codes, status in region_cases:
+    s, d = call(A, "POST", "/requests", {"title": "Region fixture " + name,
+                "description": "test", "category": "建物", "area": area}, csrfA)
+    check(f"regions: create {name}", s == 201 and d["request"]["prefectures"] == codes
+          and d["request"]["region_status"] == status, d)
+    region_ids[name] = d["request"]["id"]
+
+region_query = "/requests?" + urlencode({
+    "q": "Region fixture", "category": "建物", "status": "open", "quest_kind": "single",
+})
+for code, expected in [("27", ["Osaka", "Osaka Kyoto"]), ("26", ["Osaka Kyoto"]),
+                       ("47", ["Ishigaki"]), ("overseas", ["New York"]),
+                       ("worldwide", ["Without location"]), ("01", [])]:
+    s, d = call(anon, "GET", region_query + "&prefecture=" + code)
+    check(f"regions: filter {code}", s == 200 and {row["id"] for row in d["requests"]} ==
+          {region_ids[name] for name in expected}, d)
+check("regions: unknown, unpadded, and array values rejected",
+      all(call(anon, "GET", "/requests?" + query)[0] == 400
+          for query in ["prefecture=48", "prefecture=1", "prefecture[]=27"]))
+request_url = f"/requests/{region_ids['Osaka Kyoto']}"
+s, d = call(A, "PATCH", request_url, {"area": RECT}, csrfA)
+check("regions: changing area replaces former matches",
+      s == 200 and d["request"]["prefectures"] == ["27"] and
+      call(anon, "GET", region_query + "&prefecture=26")[1]["requests"] == [], d)
+s, d = call(A, "PATCH", request_url, {"area": None}, csrfA)
+check("regions: clearing area removes matches", s == 200 and d["request"]["prefectures"] == []
+      and d["request"]["region_status"] == "worldwide", d)
+
+with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
+    migration = schema.parent / "migrations/009_request_regions.sqlite.sql"
+    db.execute("DROP TABLE request_regions")
+    for _ in range(2):
+        db.executescript(migration.read_text())
+    db.executemany("""INSERT INTO requests (user_id,title,description,category,area_geojson,status,created_at,updated_at)
+        VALUES (1, 'Region pagination', 'test', '建物', ?, 'open', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",
+        [(json.dumps(RECT),)] * 105 + [("null",)] * 31)
+
+result = subprocess.run(["php", str(schema.parent.parent / "scripts/backfill-request-regions.php"),
+                         str(TEST_DIR / "www/api/config.php")], capture_output=True, text=True)
+check("regions: legacy requests are backfilled", result.returncode == 0 and
+      json.loads(result.stdout)["japan"] >= 105, result.stderr)
+cursor = None
+seen = set()
+for _ in range(4):
+    s, d = call(anon, "GET", "/requests?prefecture=27&q=Region+pagination&limit=30" +
+                ("&" + urlencode({"cursor": cursor}) if cursor else ""))
+    if s != 200:
+        break
+    seen.update(row["id"] for row in d["requests"] if row["prefectures"] == ["27"])
+    cursor = d["next_cursor"]
+check("regions: filter before pagination, returning all 105 matching requests",
+      s == 200 and len(seen) == 105 and cursor is None)
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

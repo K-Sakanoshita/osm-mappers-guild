@@ -21,6 +21,7 @@ if (!file_exists($configFile)) {
 $config = require $configFile;
 
 require_once __DIR__ . '/submission-handlers.php';
+require_once __DIR__ . '/request-regions.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Vary: Origin');
@@ -278,14 +279,24 @@ function create_mapping_request(
     ?string $reward,
     ?array $area
 ): int {
-    $stmt = $db->prepare('INSERT INTO requests
-        (user_id, title, description, category, reward_text, area_geojson, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $stmt->execute([$ownerId, $title, $description, $category, $reward,
-        json_encode($area, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'open', now(), now()]);
-    $id = (int)$db->lastInsertId();
-    log_event($db, $id, null, $ownerId, 'create', null);
-    return $id;
+    $regions = request_region_codes($area);
+    $ownTransaction = !$db->inTransaction();
+    if ($ownTransaction) $db->beginTransaction();
+    try {
+        $stmt = $db->prepare('INSERT INTO requests
+            (user_id, title, description, category, reward_text, area_geojson, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $stmt->execute([$ownerId, $title, $description, $category, $reward,
+            json_encode($area, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'open', now(), now()]);
+        $id = (int)$db->lastInsertId();
+        replace_request_regions($db, $id, $regions);
+        log_event($db, $id, null, $ownerId, 'create', null);
+        if ($ownTransaction) $db->commit();
+        return $id;
+    } catch (Throwable $e) {
+        if ($ownTransaction && $db->inTransaction()) $db->rollBack();
+        throw $e;
+    }
 }
 
 function recompute_status(PDO $db, int $requestId): void
@@ -303,10 +314,22 @@ function recompute_status(PDO $db, int $requestId): void
     $stmt->execute([$next, now(), $requestId]);
 }
 
+function request_region_codes(?array $area): array
+{
+    if ($area === null) return [];
+    try {
+        return classify_request_regions($area);
+    } catch (Throwable $e) {
+        error_log($e->getMessage());
+        fail(503, '地域データを読み込めません。時間をおいてお試しください。');
+    }
+}
+
 function fetch_request(PDO $db, int $id): ?array
 {
     $stmt = $db->prepare(
         'SELECT r.*, u.display_name AS owner_name, u.osm_user_id AS owner_osm_id,
+                (SELECT GROUP_CONCAT(rr.region_code) FROM request_regions rr WHERE rr.request_id = r.id) AS region_codes,
                 (SELECT COUNT(*) FROM likes rs WHERE rs.request_id = r.id) AS support_count
          FROM requests r JOIN users u ON u.id = r.user_id WHERE r.id = ?'
     );
@@ -346,7 +369,13 @@ function list_assignment_counts(PDO $db, array $requestIds): array
 function present_request(array $row, array $counts = []): array
 {
     $row['area'] = json_decode($row['area_geojson'], true);
-    unset($row['area_geojson']);
+    $regions = $row['region_codes'] ?? '';
+    $row['prefectures'] = preg_split('/,/', $regions, -1, PREG_SPLIT_NO_EMPTY);
+    $row['region_status'] = $row['area'] === null ? 'worldwide' :
+        (in_array($regions, ['', 'overseas', 'unclassified'], true) ? ($regions ?: 'pending') : 'japan');
+    if ($row['region_status'] !== 'japan') $row['prefectures'] = [];
+    sort($row['prefectures'], SORT_STRING);
+    unset($row['area_geojson'], $row['region_codes']);
     $row['id'] = (int)$row['id'];
     $row['user_id'] = (int)$row['user_id'];
     $row['owner_osm_id'] = (int)$row['owner_osm_id'];
@@ -617,6 +646,18 @@ function route(PDO $db, array $config, string $method, string $route): void
         } elseif ($area !== '') {
             fail(400, 'area の値が不正です');
         }
+        if (isset($_GET['prefecture'])) {
+            $region = $_GET['prefecture'];
+            if ($region === 'worldwide') {
+                $where[] = "r.area_geojson = 'null'";
+            } elseif ($region === 'overseas' ||
+                (is_string($region) && preg_match('/\A(?:0[1-9]|[1-3][0-9]|4[0-7])\z/', $region))) {
+                $where[] = 'EXISTS (SELECT 1 FROM request_regions rr WHERE rr.request_id = r.id AND rr.region_code = ?)';
+                $args[] = $region;
+            } else {
+                fail(400, 'prefecture の値が不正です');
+            }
+        }
         $participating = ($_GET['participating'] ?? '') === 'me';
         $owned = ($_GET['owner'] ?? '') === 'me';
         $assignmentStatus = $_GET['assignment_status'] ?? null;
@@ -665,6 +706,7 @@ function route(PDO $db, array $config, string $method, string $route): void
         $myAssignmentJoin = $participating ? ' LEFT JOIN assignments mine ON mine.request_id = r.id AND mine.user_id = ?' : '';
         if ($participating) $args[] = $me['id'];
         $sql = 'SELECT r.*, u.display_name AS owner_name, u.osm_user_id AS owner_osm_id,
+                (SELECT GROUP_CONCAT(rr.region_code) FROM request_regions rr WHERE rr.request_id = r.id) AS region_codes,
                        (SELECT COUNT(*) FROM assignments a WHERE a.request_id = r.id) AS participant_count,
                        (SELECT COUNT(*) FROM likes rs WHERE rs.request_id = r.id) AS support_count' . $myStatusColumn . '
                 FROM (' . $pageSql . ') r JOIN users u ON u.id = r.user_id' . $myAssignmentJoin . '
@@ -819,10 +861,12 @@ function route(PDO $db, array $config, string $method, string $route): void
                 $fields[] = 'reward_text = ?';
                 $args[] = $b['reward_text'] !== null ? trim($b['reward_text']) : null;
             }
+            $regions = null;
             if (array_key_exists('area', $b)) {
                 if ($b['area'] !== null && !valid_rectangle($b['area'])) {
                     fail(400, '対象エリアは矩形（ポリゴン）で指定してください');
                 }
+                $regions = request_region_codes($b['area']);
                 $fields[] = 'area_geojson = ?';
                 $args[] = json_encode($b['area'], JSON_UNESCAPED_UNICODE);
             }
@@ -833,8 +877,16 @@ function route(PDO $db, array $config, string $method, string $route): void
             $args[] = now();
             $args[] = $id;
             $stmt = $db->prepare('UPDATE requests SET ' . implode(', ', $fields) . ' WHERE id = ?');
-            $stmt->execute($args);
-            log_event($db, $id, null, (int)$me['id'], 'edit', null);
+            $db->beginTransaction();
+            try {
+                $stmt->execute($args);
+                if ($regions !== null) replace_request_regions($db, $id, $regions);
+                log_event($db, $id, null, (int)$me['id'], 'edit', null);
+                $db->commit();
+            } catch (Throwable $e) {
+                $db->rollBack();
+                throw $e;
+            }
             out(['request' => present_request(fetch_request($db, $id), request_assignment_counts($db, $id))]);
         }
     }

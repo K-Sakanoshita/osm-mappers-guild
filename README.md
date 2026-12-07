@@ -47,6 +47,7 @@ GitHub PagesとさくらAPIを別サイトで直接接続すると、Cookie制�
 
 - ローカル開発: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - 本番配置: [docs/DEPLOY.md](docs/DEPLOY.md)
+- 地域検索 API・境界データ・移行: [docs/REGIONS.md](docs/REGIONS.md)
 - 依頼検索 API と負荷計測: [docs/REQUEST_SEARCH.md](docs/REQUEST_SEARCH.md)
 
 ## ライセンス

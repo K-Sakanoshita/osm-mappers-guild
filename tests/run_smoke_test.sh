@@ -13,7 +13,7 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$test_dir/www/api" "$test_dir/sessions"
-cp api/index.php api/submission-handlers.php "$test_dir/www/api/"
+cp -R api/index.php api/submission-handlers.php api/request-regions.php api/region-data "$test_dir/www/api/"
 # Replace only the upstream transport in the temporary API copy. The tests
 # exercise the result validation and transitions without depending on OSM.
 sed -i 's/\[\$code, \$data\] = http_get_json("https:\/\/api.openstreetmap.org\/api\/0.6\/\$type\/\$id.json");/[$code, $data] = match ($id) { 1, 9007199254740993 => [200, ["elements" => [["type" => $type, "id" => $id]]]], 2 => [410, []], default => [503, []] };/' "$test_dir/www/api/submission-handlers.php"

@@ -71,7 +71,7 @@ body {
 .sidebar { overflow-y: auto; background: #fff; border-right: 1px solid var(--border); padding: 12px; }
 .filters { display: grid; gap: 8px; margin-bottom: 12px; }
 .filters label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
-.filters select { padding: 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+.filters select, .filters input { min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
 .filter-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
 .list-heading { margin: 12px 0 8px; font-size: 15px; }
 
@@ -164,7 +164,7 @@ body.picking .map-wrap { position: fixed; inset: 0; z-index: 60; }
   .sidebar { min-height: 0; border-right: none; border-top: 1px solid var(--border); order: 2; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
   .map-wrap { order: 1; min-height: 0; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
-  .filters select { width: 100%; min-height: 40px; font-size: 16px; }
+  .filters select, .filters input { width: 100%; min-height: 40px; font-size: 16px; }
   .filter-buttons { grid-column: 1 / -1; }
   .filter-buttons .btn { flex: 1 1 auto; min-height: 40px; }
   .panel { width: 100%; padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
@@ -293,7 +293,7 @@ a.btn { display: inline-flex; align-items: center; }
 .badge-awaiting_review, .badge-reported { background: #80521f; }
 .badge-changes_requested { background: var(--danger); }
 .badge-withdrawn { background: #655347; }
-.filters select, .form input:not([type="checkbox"]), .form select, .form textarea,
+.filters select, .filters input, .form input:not([type="checkbox"]), .form select, .form textarea,
 .submission-review input:not([type="checkbox"]), .submission-review textarea, .submission-review select,
 .quest-review-page select, .quest-review-page textarea {
   background: var(--paper); color: var(--text); border: 1px solid var(--border); border-radius: 5px;
@@ -341,12 +341,12 @@ a.btn { display: inline-flex; align-items: center; }
   color: var(--danger); font-size: 13px;
 }
 
-#board-location[hidden], #map-list-toggle { display: none; }
+.filters label[hidden], #map-list-toggle { display: none; }
 .guild-board-mode .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .guild-board-mode .map-wrap { display: none; }
 .guild-board-mode.picking .map-wrap { display: block; }
 .guild-board-mode .sidebar { width: min(100%, 1400px); margin: 0 auto; border: 0; padding: 20px; }
-.guild-board-mode .filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.guild-board-mode .filters { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .guild-board-mode .request-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 12px; }
 .guild-board-mode .request-card { margin: 0; }
 .guild-board-mode [data-view-on-map] { margin-top: 10px; }

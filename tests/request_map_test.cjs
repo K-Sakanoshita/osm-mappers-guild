@@ -119,13 +119,13 @@ function fireTimers() {
   element('filter-category').change();
   assert.equal(calls[6].path.searchParams.get('category'), '建物');
   vm.runInContext("state.room = 'board'", context);
-  element('filter-area').value = '';
-  element('filter-area').change();
+  element('filter-prefecture').value = '';
+  element('filter-prefecture').change();
   assert.equal(calls[7].path.searchParams.get('area'), null);
   assert.equal(calls[7].path.searchParams.get('bbox'), null);
-  element('filter-area').value = 'worldwide';
-  element('filter-area').change();
-  assert.equal(calls[8].path.searchParams.get('area'), 'worldwide');
+  element('filter-prefecture').value = 'worldwide';
+  element('filter-prefecture').change();
+  assert.equal(calls[8].path.searchParams.get('prefecture'), 'worldwide');
   assert.equal(calls[8].path.searchParams.get('bbox'), null);
   calls[8].resolve(response({ requests: [{ ...request(8, '世界の依頼'), area: null }], next_cursor: null }));
   for (const index of [4, 5, 6, 7]) {
@@ -141,6 +141,7 @@ function fireTimers() {
   assert.equal(calls.length, 9);
 
   vm.runInContext("state.room = 'map'; loadRequests()", context);
+  assert.equal(calls[9].path.searchParams.get('prefecture'), null);
   assert.equal(calls[9].path.searchParams.get('bbox'), '-180,-85,180,85');
   calls[9].resolve(response({ error: '一時エラー' }, false));
   await tick();

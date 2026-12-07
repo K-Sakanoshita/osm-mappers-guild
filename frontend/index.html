@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261207-2">
+<link rel="stylesheet" href="./style.css?v=20261207-3">
 </head>
 <body class="guild-home guild-board-mode">
 <header class="app-header">
@@ -65,12 +65,79 @@
           <option value="weekly">ウィークリー</option><option value="monthly">マンスリー</option>
         </select>
       </label>
-      <label id="board-location">場所
-        <select id="filter-area">
-          <option value="">すべて</option><option value="located">場所指定あり</option><option value="worldwide">場所指定なし</option>
+      <label id="board-location">地域
+        <select id="filter-prefecture">
+          <option value="">全国・全地域</option>
+          <optgroup label="北海道・東北">
+            <option value="01">北海道</option>
+            <option value="02">青森県</option>
+            <option value="03">岩手県</option>
+            <option value="04">宮城県</option>
+            <option value="05">秋田県</option>
+            <option value="06">山形県</option>
+            <option value="07">福島県</option>
+          </optgroup>
+          <optgroup label="関東">
+            <option value="08">茨城県</option>
+            <option value="09">栃木県</option>
+            <option value="10">群馬県</option>
+            <option value="11">埼玉県</option>
+            <option value="12">千葉県</option>
+            <option value="13">東京都</option>
+            <option value="14">神奈川県</option>
+          </optgroup>
+          <optgroup label="中部">
+            <option value="15">新潟県</option>
+            <option value="16">富山県</option>
+            <option value="17">石川県</option>
+            <option value="18">福井県</option>
+            <option value="19">山梨県</option>
+            <option value="20">長野県</option>
+            <option value="21">岐阜県</option>
+            <option value="22">静岡県</option>
+            <option value="23">愛知県</option>
+          </optgroup>
+          <optgroup label="近畿">
+            <option value="24">三重県</option>
+            <option value="25">滋賀県</option>
+            <option value="26">京都府</option>
+            <option value="27">大阪府</option>
+            <option value="28">兵庫県</option>
+            <option value="29">奈良県</option>
+            <option value="30">和歌山県</option>
+          </optgroup>
+          <optgroup label="中国">
+            <option value="31">鳥取県</option>
+            <option value="32">島根県</option>
+            <option value="33">岡山県</option>
+            <option value="34">広島県</option>
+            <option value="35">山口県</option>
+          </optgroup>
+          <optgroup label="四国">
+            <option value="36">徳島県</option>
+            <option value="37">香川県</option>
+            <option value="38">愛媛県</option>
+            <option value="39">高知県</option>
+          </optgroup>
+          <optgroup label="九州・沖縄">
+            <option value="40">福岡県</option>
+            <option value="41">佐賀県</option>
+            <option value="42">長崎県</option>
+            <option value="43">熊本県</option>
+            <option value="44">大分県</option>
+            <option value="45">宮崎県</option>
+            <option value="46">鹿児島県</option>
+            <option value="47">沖縄県</option>
+          </optgroup>
+          <option value="overseas">日本国外</option>
+          <option value="worldwide">場所指定なし</option>
         </select>
       </label>
+      <label id="board-keyword">キーワード
+        <input id="filter-keyword" type="search" maxlength="120" placeholder="依頼のタイトル">
+      </label>
     </div>
+    <p id="board-region-source" class="hint">行政界データ © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
     <button id="map-list-toggle" class="btn" type="button" aria-controls="request-results" aria-expanded="false" hidden>範囲内の依頼を表示</button>
     <div id="request-results">
       <div id="request-list" class="request-list"></div>
@@ -97,6 +164,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261207-2"></script>
+<script src="./app.js?v=20261207-3"></script>
 </body>
 </html>
