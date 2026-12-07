@@ -20,14 +20,13 @@ const ASSIGNMENT_LABELS = {
   approved: '承認済み',
 };
 const QUEST_KINDS = { single: '単発', daily: 'デイリー', weekly: 'ウィークリー', monthly: 'マンスリー' };
-const CATEGORY_EXAMPLES = {
-  '建物': '建物の形・階数',
-  '道路・交通': '道路・歩道・バス停',
-  '公園・緑地': '公園・広場・遊具',
-  '店舗・施設': '店名・営業時間・公共施設',
-  '住所': '町名・番地',
-  '自然・水系': '川・池・森',
-  'その他': '当てはまる項目がない',
+const CATEGORY_TAGS = {
+  '建物': ['building=*', 'building:levels=*'],
+  '道路・交通': ['highway=*', 'public_transport=*'],
+  '公園・緑地': ['leisure=park', 'leisure=playground'],
+  '店舗・施設': ['shop=*', 'amenity=*'],
+  '住所': ['addr:housenumber=*', 'addr:street=*'],
+  '自然・水系': ['natural=*', 'waterway=*'],
 };
 const DIFFICULTIES = { beginner: '初級', intermediate: '中級', advanced: '上級' };
 const DIFFICULTY_FACTORS = {
@@ -1025,15 +1024,21 @@ function openForm(existing) {
       <label>タイトル
         <input id="f-title" type="text" required maxlength="120" value="${existing ? esc(existing.title) : ''}">
       </label>
-      <label>カテゴリ（地図で確認・編集する対象）
-        <select id="f-category" required>
-          <option value="" disabled${existing?.category ? '' : ' selected'}>カテゴリを選択</option>
-          ${state.categories.map(c => {
-            const example = CATEGORY_EXAMPLES[c];
-            return `<option value="${esc(c)}"${existing?.category === c ? ' selected' : ''}>${esc(c)}${example ? `（${esc(example)}）` : ''}</option>`;
-          }).join('')}
-        </select>
-      </label>
+      <fieldset class="quest-categories" aria-describedby="quest-category-hint">
+        <legend>カテゴリ（必須）</legend>
+        <p id="quest-category-hint" class="hint">主に確認・編集するOSMタグを目安に選んでください。</p>
+        <div class="quest-category-options">
+          ${state.categories.map(category => `
+            <label class="quest-category-option">
+              <input type="radio" name="category" value="${esc(category)}" required
+                ${existing?.category === category ? 'checked' : ''}>
+              <span><strong>${esc(category)}</strong>
+                ${(CATEGORY_TAGS[category] ?? []).map(tag => `<code>${esc(tag)}</code>`).join('')}
+                ${category === 'その他' ? '<small>当てはまるカテゴリがない場合</small>' : ''}
+              </span>
+            </label>`).join('')}
+        </div>
+      </fieldset>
       <label>難易度
         <select id="f-difficulty">
           <option value="">未設定</option>
@@ -1122,12 +1127,13 @@ function openForm(existing) {
       $('form-error').textContent = '対象エリアを設定してください';
       return;
     }
+    const fields = new FormData(ev.currentTarget);
     const payload = {
       title: $('f-title').value,
-      category: $('f-category').value,
+      category: fields.get('category'),
       description: $('f-description').value,
       difficulty: $('f-difficulty').value || null,
-      difficulty_factors: new FormData(ev.currentTarget).getAll('difficulty_factors'),
+      difficulty_factors: fields.getAll('difficulty_factors'),
       reward_text: $('f-reward').value.trim() === '' ? null : $('f-reward').value,
       area,
     };

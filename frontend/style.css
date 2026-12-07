@@ -360,6 +360,17 @@ a.btn { display: inline-flex; align-items: center; }
 .guild-board-mode .request-card h3 { font-size: 18px; margin-bottom: 9px; }
 .card-tags { align-items: center; }
 .card-category { padding: 2px 8px; border: 1px solid var(--border); border-radius: 4px; background: #f5e8cf; font-weight: 600; }
+.quest-categories { min-width: 0; border: 1px solid var(--border); border-radius: 5px; margin: 0; }
+.quest-categories .hint { margin: 0 0 8px; }
+.quest-category-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 6px; }
+.form .quest-category-option {
+  display: flex; align-items: flex-start; gap: 6px; min-height: 44px; padding: 6px;
+  border: 1px solid var(--border); border-radius: 5px; cursor: pointer;
+}
+.quest-category-option:has(input:checked) { border-color: var(--primary); background: #f5e8cf; }
+.quest-category-option input { accent-color: var(--primary); }
+.quest-category-option code, .quest-category-option small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.quest-category-option code { font-size: 11px; }
 .card-factor { border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; }
 .difficulty-factors { border: 1px solid var(--border); border-radius: 5px; margin: 0; }
 .form .difficulty-factors label { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
