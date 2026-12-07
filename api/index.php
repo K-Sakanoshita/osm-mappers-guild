@@ -594,15 +594,17 @@ function route(PDO $db, array $config, string $method, string $route): void
         $args = [];
         $status = $_GET['status'] ?? '';
         if (is_string($status) && $status !== '') {
-            if (!in_array($status, REQUEST_STATUSES, true)) {
-                fail(400, 'status の値が不正です');
-            }
-            if ($status === 'awaiting_review') {
+            if ($status === 'accepting' || $status === 'registration_closed') {
+                $where[] = "r.status NOT IN ('completed', 'withdrawn') AND r.registration_closed = ?";
+                $args[] = (int)($status === 'registration_closed');
+            } elseif ($status === 'awaiting_review') {
                 // awaiting_review は仮想フィルタ: 未確認の報告（reported）が1件以上ある依頼を返す。
                 $where[] = "EXISTS (SELECT 1 FROM assignments a WHERE a.request_id = r.id AND a.status = 'reported')";
-            } else {
+            } elseif (in_array($status, REQUEST_STATUSES, true)) {
                 $where[] = 'r.status = ?';
                 $args[] = $status;
+            } else {
+                fail(400, 'status の値が不正です');
             }
         }
         $category = $_GET['category'] ?? '';

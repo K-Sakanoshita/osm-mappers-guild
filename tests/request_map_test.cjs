@@ -119,9 +119,11 @@ function fireTimers() {
   element('filter-category').change();
   assert.equal(calls[6].path.searchParams.get('category'), '建物');
   vm.runInContext("state.room = 'board'", context);
+  element('filter-board-status').value = 'accepting';
   element('filter-prefecture').value = '';
   element('filter-prefecture').change();
   assert.equal(calls[7].path.searchParams.get('area'), null);
+  assert.equal(calls[7].path.searchParams.get('status'), 'accepting');
   assert.equal(calls[7].path.searchParams.get('bbox'), null);
   element('filter-prefecture').value = 'worldwide';
   element('filter-prefecture').change();
@@ -132,6 +134,7 @@ function fireTimers() {
     calls[index].resolve(response({ requests: [request(index, '古い条件')], next_cursor: 'old' }));
   }
   await tick();
+  assert.match(element('request-list').innerHTML, /参加受付中[\s\S]*場所指定なし/);
   assert.match(element('request-list').innerHTML, /世界の依頼/);
   assert.doesNotMatch(element('request-list').innerHTML, /古い条件/);
   assert.equal(source.data.features.length, 0);
@@ -142,6 +145,7 @@ function fireTimers() {
 
   vm.runInContext("state.room = 'map'; loadRequests()", context);
   assert.equal(calls[9].path.searchParams.get('prefecture'), null);
+  assert.equal(calls[9].path.searchParams.get('status'), 'completed');
   assert.equal(calls[9].path.searchParams.get('bbox'), '-180,-85,180,85');
   calls[9].resolve(response({ error: '一時エラー' }, false));
   await tick();

@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261207-10">
+<link rel="stylesheet" href="./style.css?v=20261207-11">
 </head>
 <body class="guild-home guild-board-mode">
 <header class="app-header">
@@ -46,7 +46,16 @@
   <aside class="sidebar" aria-labelledby="request-list-heading">
     <h2 id="request-list-heading" class="list-heading" tabindex="-1">依頼掲示板</h2>
     <div class="filters">
-      <label>状態
+      <label class="board-state-filter">参加状態
+        <select id="filter-board-status">
+          <option value="">すべて</option>
+          <option value="accepting">参加受付中</option>
+          <option value="registration_closed">受付終了</option>
+          <option value="completed">完了</option>
+          <option value="withdrawn">取り下げ</option>
+        </select>
+      </label>
+      <label class="map-state-filter">状態
         <select id="filter-status">
           <option value="">すべて</option>
           <option value="open">募集中</option>
@@ -179,6 +188,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261207-10"></script>
+<script src="./app.js?v=20261207-11"></script>
 </body>
 </html>

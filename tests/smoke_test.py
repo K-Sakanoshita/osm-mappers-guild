@@ -473,18 +473,32 @@ s, d = call(A, "POST", "/requests", {
     "title": "締め切りテスト", "description": "参加受付の締め切りを確認", "category": "建物", "area": RECT}, csrfA)
 req5_id = d["request"]["id"]
 check("create req5", s == 201 and d["request"]["registration_closed"] is False, str(d))
+def registration_search(status):
+    params = urlencode({"status": status, "q": "締め切りテスト", "limit": 1})
+    code, result = call(anon, "GET", "/requests?" + params)
+    return code, [request["id"] for request in result.get("requests", [])]
+
+check("registration filter: new request is accepting", registration_search("accepting") == (200, [req5_id]))
 s, d = call(B, "POST", f"/requests/{req5_id}/join", {}, csrfB)
 check("req5: 締め切り前のjoin", s == 200 and d["request"]["status"] == "in_progress", str(d))
+check("registration filter: in progress is also accepting", registration_search("accepting") == (200, [req5_id]))
+s, d = call(B, "POST", f"/requests/{req5_id}/report", {"comment": "受付中の報告", "changeset_ids": [41]}, csrfB)
+check("registration filter: reporting keeps registration open",
+      s == 200 and registration_search("accepting") == (200, [req5_id]), d)
+check("req5: second mapper can still join after a report",
+      call(D, "POST", f"/requests/{req5_id}/join", {}, csrfD)[0] == 200)
 s, d = call(A, "POST", f"/requests/{req5_id}/close-registration", {}, csrfA)
 check("req5: 依頼者のclose-registration -> 200、registration_closed が true、状態は不変",
       s == 200 and d["request"]["registration_closed"] is True and d["request"]["status"] == "in_progress",
       str(d["request"]))
+check("registration filter: closing changes the mapper filter",
+      registration_search("accepting") == (200, []) and registration_search("registration_closed") == (200, [req5_id]))
 s, d = call(C, "POST", f"/requests/{req5_id}/close-registration", {}, csrfC)
 check("req5: 依頼者以外のclose-registration -> 403", s == 403, str(s))
 s, d = call(C, "POST", f"/requests/{req5_id}/join", {}, csrfC)
 check("req5: 締め切り後のjoin -> 409（参加受付は締め切られました）",
       s == 409 and d.get("error") == "参加受付は締め切られました", str(d))
-s, d = call(B, "POST", f"/requests/{req5_id}/report", {"comment": "締め切り後の報告", "changeset_ids": [41]}, csrfB)
+s, d = call(D, "POST", f"/requests/{req5_id}/report", {"comment": "締め切り後の報告", "changeset_ids": [42]}, csrfD)
 check("req5: 締め切り後も既存参加者はreportできる", s == 200, str(d))
 s, d = call(A, "POST", f"/requests/{req5_id}/close-registration", {}, csrfA)
 check("req5: close-registration 2回目 -> 200（冪等）",

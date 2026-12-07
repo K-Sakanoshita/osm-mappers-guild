@@ -349,7 +349,8 @@ a.btn { display: inline-flex; align-items: center; }
   color: var(--danger); font-size: 13px;
 }
 
-.filters label[hidden], #map-list-toggle { display: none; }
+.filters label[hidden], #map-list-toggle,
+.guild-board-mode .map-state-filter, .guild-map-mode .board-state-filter { display: none; }
 .guild-board-mode .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .guild-board-mode .map-wrap { display: none; }
 .guild-board-mode.picking .map-wrap { display: block; }

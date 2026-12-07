@@ -408,7 +408,7 @@ function loadRequests({ debounce = false, restore = false } = {}) {
     return;
   }
   const params = new URLSearchParams({ limit: '30' });
-  for (const [field, name] of [['status', 'status'], ['category', 'category'], ['kind', 'quest_kind']]) {
+  for (const [field, name] of [[inMap ? 'status' : 'board-status', 'status'], ['category', 'category'], ['kind', 'quest_kind']]) {
     const value = $('filter-' + field)?.value;
     if (value) params.set(name, value);
   }
@@ -503,11 +503,15 @@ function renderDifficultyFactors(factors = []) {
 function renderList(requests) {
   const el = $('request-list');
   const regions = new Map(Array.from($('filter-prefecture')?.options ?? [], option => [option.value, option.text]));
+  const onBoard = state.room === 'board';
   el.insertAdjacentHTML('beforeend', requests.map((r) => `
     <article class="request-card" data-id="${Number(r.id)}">
       <h3><button class="request-title" type="button">${esc(r.title)}</button></h3>
       <div class="meta card-tags">
-        <span class="badge badge-${esc(r.status)}">${esc(STATUS_LABELS[r.status] || r.status)}</span>
+        ${onBoard && !['completed', 'withdrawn'].includes(r.status)
+          ? (r.registration_closed ? '<span class="badge badge-withdrawn">受付終了</span>'
+            : '<span class="badge badge-open">参加受付中</span>')
+          : `<span class="badge badge-${esc(r.status)}">${esc(STATUS_LABELS[r.status] || r.status)}</span>`}
         <span>${esc(QUEST_KINDS[r.quest_kind] || QUEST_KINDS.single)}</span>
         <span class="card-category">${esc(r.category)}</span>
         ${Object.hasOwn(DIFFICULTIES, r.difficulty) ? `<span class="card-difficulty">難易度 ${DIFFICULTIES[r.difficulty]}</span>` : ''}
@@ -520,8 +524,8 @@ function renderList(requests) {
       <div class="meta card-activity">
         <span>依頼者: ${esc(r.owner_name)}</span>
         <span>参加 ${Number(r.participant_count || 0)} 人</span>
-        ${Number(r.reported_count || 0) >= 1 ? `<span class="badge badge-awaiting_review">確認待ち ${Number(r.reported_count)} 件</span>` : ''}
-        ${Number(r.approved_count || 0) >= 1 ? `<span class="badge badge-approved">承認済み ${Number(r.approved_count)} 名</span>` : ''}
+        ${!onBoard && Number(r.reported_count || 0) >= 1 ? `<span class="badge badge-awaiting_review">確認待ち ${Number(r.reported_count)} 件</span>` : ''}
+        ${!onBoard && Number(r.approved_count || 0) >= 1 ? `<span class="badge badge-approved">承認済み ${Number(r.approved_count)} 名</span>` : ''}
         <span>いいね ${Number(r.support_count || 0)} 件</span>
       </div>
       ${state.room === 'board' && r.area ? `
@@ -1294,7 +1298,7 @@ $('request-list').addEventListener('click', (event) => {
 $('request-list-more').addEventListener('click', () => {
   if (!$('request-list-more').hidden) return loadRequestPage(listRevision);
 });
-for (const field of ['status', 'category', 'kind', 'prefecture']) {
+for (const field of ['status', 'board-status', 'category', 'kind', 'prefecture']) {
   $('filter-' + field)?.addEventListener('change', () => loadRequests());
 }
 
