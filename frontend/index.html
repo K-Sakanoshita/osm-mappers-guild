@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261207-9">
+<link rel="stylesheet" href="./style.css?v=20261207-10">
 </head>
 <body class="guild-home guild-board-mode">
 <header class="app-header">
@@ -144,13 +144,13 @@
         <input id="filter-keyword" type="search" maxlength="120" placeholder="依頼のタイトル">
       </label>
     </div>
-    <p id="board-region-source" class="hint">行政界データ © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
     <button id="map-list-toggle" class="btn" type="button" aria-controls="request-results" aria-expanded="false" hidden>範囲内の依頼を表示</button>
     <div id="request-results">
       <div id="request-list" class="request-list"></div>
       <p id="request-list-status" class="hint" role="status">読み込み中…</p>
       <button id="request-list-more" class="btn btn-small" type="button" hidden>さらに読み込む</button>
     </div>
+    <p id="board-region-source" class="hint">行政界データ © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
   </aside>
   <section class="map-wrap" aria-label="地図室">
     <div id="map"></div>
@@ -179,6 +179,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261207-9"></script>
+<script src="./app.js?v=20261207-10"></script>
 </body>
 </html>

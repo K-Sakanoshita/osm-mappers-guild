@@ -489,7 +489,7 @@ async function loadRequestPage(revision) {
 function updateRequestListStatus(params) {
   const empty = params.has('bbox') ? '表示範囲内に条件に一致する依頼はありません。'
     : '条件に一致する依頼はありません。';
-  $('request-list-status').textContent = state.requests.length ? (listCursor ? '' : 'すべての検索結果を表示しました。') : empty;
+  $('request-list-status').textContent = state.requests.length ? '' : empty;
   $('request-list-more').textContent = 'さらに読み込む';
   $('request-list-more').hidden = !listCursor;
   $('request-list-more').disabled = false;
