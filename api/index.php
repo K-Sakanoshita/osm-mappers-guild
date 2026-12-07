@@ -47,7 +47,7 @@ if ($localSubmissionOrigin || ($origin !== '' && in_array($origin, $allowedOrigi
     header('Access-Control-Allow-Origin: ' . $origin);
     if (!$localSubmissionOrigin) header('Access-Control-Allow-Credentials: true');
     if (!$localSubmissionOrigin && !$externalOrigin && ($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
-        header('Access-Control-Allow-Methods: GET, POST, PATCH, OPTIONS');
+        header('Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS');
         header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token');
         header('Access-Control-Max-Age: 86400');
         http_response_code(204);
@@ -150,7 +150,7 @@ function current_user(PDO $db): ?array
     if (!$id) {
         return null;
     }
-    $stmt = $db->prepare('SELECT id, osm_user_id, display_name, created_at FROM users WHERE id = ?');
+    $stmt = $db->prepare('SELECT id, osm_user_id, display_name, created_at, guild_admin FROM users WHERE id = ?');
     $stmt->execute([$id]);
     $user = $stmt->fetch();
     return $user ?: null;
@@ -168,7 +168,7 @@ function require_login(PDO $db): array
 function require_csrf(): void
 {
     $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
-    if (!hash_equals($_SESSION['csrf'] ?? '', $token)) {
+    if ($token === '' || !hash_equals($_SESSION['csrf'] ?? '', $token)) {
         fail(403, 'CSRFトークンが一致しません');
     }
 }
@@ -502,6 +502,118 @@ try {
     fail(500, 'サーバ内部でエラーが発生しました');
 }
 
+function route_guild_admin(PDO $db, array $config, string $method, string $route): void
+{
+    $me = require_login($db);
+    if (!is_submission_admin($config, $me)) {
+        fail(403, '管理者権限が必要です');
+    }
+    header('Cache-Control: private, no-store');
+    if ($method !== 'GET') require_csrf();
+
+    if ($method === 'GET' && in_array($route, ['/admin/quests', '/admin/mappers'], true)) {
+        $quests = $route === '/admin/quests';
+        $where = [];
+        $params = [];
+        if (isset($_GET['before'])) {
+            $before = submission_id($_GET['before']);
+            if (!$before) fail(400, '一覧の取得位置が不正です');
+            $where[] = $quests ? 'r.id < ?' : 'id < ?';
+            $params[] = $before;
+        }
+        $query = $_GET['q'] ?? '';
+        if (!is_string($query) || str_len($query) > 120) fail(400, '検索語が不正です');
+        $query = trim($query);
+        if ($query !== '') {
+            $where[] = $quests
+                ? '(INSTR(LOWER(r.title), LOWER(?)) > 0 OR INSTR(LOWER(r.description), LOWER(?)) > 0
+                    OR INSTR(LOWER(u.display_name), LOWER(?)) > 0 OR r.id = ?)'
+                : '(INSTR(LOWER(display_name), LOWER(?)) > 0 OR osm_user_id = ?)';
+            $numericId = submission_id($query) ?? 0;
+            $params = array_merge($params, $quests ? [$query, $query, $query, $numericId] : [$query, $numericId]);
+        }
+        $status = $_GET['status'] ?? '';
+        if ($quests && $status !== '') {
+            if (!in_array($status, REQUEST_STATUSES, true)) fail(400, '状態が不正です');
+            $where[] = 'r.status = ?';
+            $params[] = $status;
+        }
+        $filter = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+        $sql = $quests
+            ? 'SELECT r.id, r.title, r.status, r.category, u.display_name AS owner_name FROM requests r
+               JOIN users u ON u.id = r.user_id' . $filter . ' ORDER BY r.id DESC LIMIT 51'
+            : 'SELECT id, osm_user_id, display_name, guild_admin FROM users' . $filter . ' ORDER BY id DESC LIMIT 51';
+        $rows = submission_query($db, $sql, $params)->fetchAll();
+        $more = count($rows) > 50;
+        if ($more) array_pop($rows);
+        foreach ($rows as &$row) {
+            $row['id'] = (int)$row['id'];
+            if (!$quests) {
+                $row['is_admin'] = is_submission_admin($config, $row);
+                $row['is_self'] = $row['id'] === (int)$me['id'];
+                unset($row['guild_admin']);
+            }
+        }
+        unset($row);
+        out(['items' => $rows, 'next_before' => $more ? end($rows)['id'] : null]);
+    }
+
+    if ($method === 'PATCH' && preg_match('#^/admin/mappers/([1-9][0-9]*)$#D', $route, $match)) {
+        $id = submission_id($match[1]);
+        if (!$id) fail(404, 'マッパーが見つかりません');
+        $body = body_json();
+        $enabled = $body['is_admin'] ?? null;
+        if (!is_bool($enabled)) fail(400, '管理者権限の指定が不正です');
+        if (!$enabled && $id === (int)$me['id']) fail(403, '自分の管理者権限は解除できません');
+
+        $db->beginTransaction();
+        try {
+            // MySQLでは操作する管理者と変更対象を同じ順序でロックする。
+            $lock = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $users = submission_query($db, 'SELECT id, osm_user_id, guild_admin FROM users
+                WHERE id IN (?, ?) ORDER BY id' . $lock, [$me['id'], $id])->fetchAll();
+            $byId = array_column($users, null, 'id');
+            if (!isset($byId[$me['id']]) || !is_submission_admin($config, $byId[$me['id']])) {
+                $db->rollBack();
+                fail(403, '管理者権限が必要です');
+            }
+            if (!isset($byId[$id])) {
+                $db->rollBack();
+                fail(404, 'マッパーが見つかりません');
+            }
+            submission_query($db, 'UPDATE users SET guild_admin = ? WHERE id = ?', [(int)$enabled, $id]);
+            $db->commit();
+        } catch (Throwable $error) {
+            $db->rollBack();
+            throw $error;
+        }
+        out(['ok' => true]);
+    }
+
+    if ($method === 'DELETE' && preg_match('#^/admin/quests/([1-9][0-9]*)$#D', $route, $match)) {
+        $id = submission_id($match[1]);
+        if (!$id) fail(404, 'クエストが見つかりません');
+        $db->beginTransaction();
+        try {
+            // 外部システムから受け取った候補と確定済みOSM対応は保持する。
+            foreach (['request_id', 'quest_request_id'] as $column) {
+                submission_query($db, "UPDATE submissions SET $column = NULL, updated_at = ?, version = version + 1
+                    WHERE $column = ?", [now(), $id]);
+            }
+            if (!submission_query($db, 'DELETE FROM requests WHERE id = ?', [$id])->rowCount()) {
+                $db->rollBack();
+                fail(404, 'クエストが見つかりません');
+            }
+            $db->commit();
+        } catch (Throwable $error) {
+            $db->rollBack();
+            throw $error;
+        }
+        out(['ok' => true]);
+    }
+    fail(404, 'APIが見つかりません');
+}
+
 function route(PDO $db, array $config, string $method, string $route): void
 {
     if ($route === '/health' && $method === 'GET') {
@@ -510,6 +622,10 @@ function route(PDO $db, array $config, string $method, string $route): void
 
     if (preg_match('#^/(?:admin/)?submissions(?:/|$)#', $route)) {
         route_submissions($db, $config, $method, $route);
+    }
+
+    if (preg_match('#^/admin/(?:quests|mappers)(?:/|$)#', $route)) {
+        route_guild_admin($db, $config, $method, $route);
     }
 
     if ($route === '/me' && $method === 'GET') {
@@ -863,10 +979,11 @@ function route(PDO $db, array $config, string $method, string $route): void
             if (!$req) {
                 fail(404, '依頼が見つかりません');
             }
-            if ((int)$req['user_id'] !== (int)$me['id']) {
+            $admin = is_submission_admin($config, $me);
+            if (!$admin && (int)$req['user_id'] !== (int)$me['id']) {
                 fail(403, '自分の依頼のみ編集できます');
             }
-            if ($req['status'] === 'withdrawn') {
+            if (!$admin && $req['status'] === 'withdrawn') {
                 fail(409, '取り下げ済みの依頼は編集できません');
             }
             $b = body_json();

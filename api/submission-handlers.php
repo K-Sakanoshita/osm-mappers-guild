@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 function is_submission_admin(array $config, array $user): bool
 {
+    if (isset($user['guild_admin'])) {
+        return (bool)(int)$user['guild_admin'];
+    }
     return in_array((int)$user['osm_user_id'], $config['submission_admin_osm_ids'] ?? [], true);
 }
 

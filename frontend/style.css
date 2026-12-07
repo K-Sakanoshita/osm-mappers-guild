@@ -164,6 +164,8 @@ body.picking.pick-worldwide #map { filter: grayscale(1); pointer-events: none; }
 }
 .form .hint { font-size: 12px; color: var(--muted); font-weight: 400; }
 .form .area-box { border: 1px dashed var(--border); border-radius: 8px; padding: 10px; font-size: 13px; }
+.form-area-map-panel { position: relative; overflow: hidden; border-radius: 6px; margin-bottom: 8px; }
+#form-area-map { height: clamp(160px, 28vh, 240px); background: var(--bg); }
 .changeset-picker { border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 13px; }
 .changeset-option { display: flex !important; align-items: flex-start; gap: 8px !important; padding: 10px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .changeset-option input { margin: 3px 0 0; flex: none; }
@@ -424,4 +426,18 @@ a.btn { display: inline-flex; align-items: center; }
   .guild-map-mode .filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .guild-map-mode #map-list-toggle:not([hidden]) { display: inline-block; }
   .guild-map-mode:not(.guild-map-list-open) #request-results { display: none; }
+}
+
+.guild-admin-nav:not([hidden]) { display: flex; gap: 5px; }
+.guild-admin-list { display: grid; gap: 10px; margin-block: 12px; }
+.guild-admin-item { border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
+.guild-admin-item p { margin: 4px 0 8px; }
+.guild-admin-item button { min-height: 44px; margin-inline-end: 6px; }
+
+@media (max-width: 860px) {
+  .guild-admin-nav:not([hidden]) { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
+}
+
+@media (861px <= width <= 1000px) {
+  .guild-nav { flex-wrap: wrap; justify-content: center; }
 }

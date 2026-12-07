@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261207-13">
+<link rel="stylesheet" href="./style.css?v=20261208-1">
 </head>
 <body class="guild-home guild-board-mode">
 <header class="app-header">
@@ -19,6 +19,10 @@
     <button id="nav-board" type="button" aria-pressed="true" title="依頼一覧を表示">依頼掲示板</button>
     <button id="nav-map" type="button" aria-pressed="false" title="地図で依頼を探す">地図室</button>
     <button id="nav-record" type="button" title="マイページで自分の依頼を見る">記録室</button>
+    <div id="guild-admin-nav" class="guild-admin-nav" hidden>
+      <button id="nav-quest-admin" type="button">クエスト管理</button>
+      <button id="nav-mapper-admin" type="button">マッパー管理</button>
+    </div>
   </nav>
   <div class="header-actions">
     <button id="nav-post" class="btn btn-primary" type="button">依頼を掲示する</button>
@@ -189,6 +193,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261207-12"></script>
+<script src="./app.js?v=20261208-1"></script>
 </body>
 </html>

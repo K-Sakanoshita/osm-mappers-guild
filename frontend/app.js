@@ -380,32 +380,38 @@ function toggleCardMapPreview(button, area) {
   const status = panel.querySelector('.card-map-status');
   panel.hidden = false;
   button.setAttribute('aria-expanded', 'true');
-  status.textContent = '地図を読み込み中…';
   const active = { panel, button, preview: null };
   cardMapPreview = active;
+  active.preview = createAreaPreview(panel.querySelector('.card-map-canvas'), status, area, bounds);
+}
+
+function createAreaPreview(container, status, area, bounds, camera = {}) {
+  status.textContent = '地図を読み込み中…';
   try {
     const preview = new maplibregl.Map({
-      container: panel.querySelector('.card-map-canvas'),
+      container,
       style: './tiles/osmfj_poi.json',
-      bounds,
-      fitBoundsOptions: { padding: 24, maxZoom: 16 },
+      ...(bounds ? { bounds, fitBoundsOptions: { padding: 24, maxZoom: 16 } } : camera),
       interactive: false,
       attributionControl: { compact: false },
     });
-    active.preview = preview;
     preview.once('load', () => {
-      preview.addSource('request-area', { type: 'geojson', data: { type: 'Feature', geometry: area, properties: {} } });
-      preview.addLayer({ id: 'request-area-fill', type: 'fill', source: 'request-area',
-        paint: { 'fill-color': '#7d3041', 'fill-opacity': 0.24 } });
-      preview.addLayer({ id: 'request-area-line', type: 'line', source: 'request-area',
-        paint: { 'line-color': '#7d3041', 'line-width': 2 } });
+      if (area) {
+        preview.addSource('request-area', { type: 'geojson', data: { type: 'Feature', geometry: area, properties: {} } });
+        preview.addLayer({ id: 'request-area-fill', type: 'fill', source: 'request-area',
+          paint: { 'fill-color': '#7d3041', 'fill-opacity': 0.24 } });
+        preview.addLayer({ id: 'request-area-line', type: 'line', source: 'request-area',
+          paint: { 'line-color': '#7d3041', 'line-width': 2 } });
+      }
       status.textContent = '';
     });
     preview.on('error', () => {
       if (!preview.loaded()) status.textContent = '地図を読み込めませんでした。';
     });
+    return preview;
   } catch {
     status.textContent = '地図を読み込めませんでした。';
+    return null;
   }
 }
 
@@ -570,12 +576,14 @@ function renderList(requests) {
 
 let panelRevision = 0;
 function openPanel(html) {
+  closeFormAreaPreview();
   panelRevision++;
   $('panel-content').innerHTML = html;
   $('panel').hidden = false;
   $('panel').scrollTop = 0;
 }
 function closePanel() {
+  closeFormAreaPreview();
   panelRevision++;
   $('panel').hidden = true;
   state.detail = null;
@@ -1024,23 +1032,36 @@ async function mutate(path, body) {
 
 // -------------------------------------------------------------------- form
 
+let formAreaPreview;
+
+function closeFormAreaPreview() {
+  formAreaPreview?.remove();
+  formAreaPreview = null;
+}
+
 function updateAreaBox() {
   const box = $('form-area-summary');
   if (!box) return;
-  if ($('f-area-mode').value === 'worldwide') {
+  const worldwide = $('f-area-mode').value === 'worldwide';
+  const area = worldwide ? null : pickedArea();
+  const bounds = areaBounds(area);
+  if (worldwide) {
     box.textContent = '場所指定なし（全世界）';
-    return;
-  }
-  const area = pickedArea();
-  if (!area) {
+  } else if (bounds) {
+    const [[west, south], [east, north]] = bounds;
+    box.textContent = `設定済み: 経度 ${west.toFixed(5)}〜${east.toFixed(5)} / 緯度 ${south.toFixed(5)}〜${north.toFixed(5)}`;
+  } else {
     box.textContent = '「地図で範囲を指定」を押し、地図に対象範囲を表示してください。';
-    return;
   }
-  const [[west, south], [east, north]] = areaBounds(area);
-  box.textContent = `設定済み: 経度 ${west.toFixed(5)}〜${east.toFixed(5)} / 緯度 ${south.toFixed(5)}〜${north.toFixed(5)}`;
+
+  closeFormAreaPreview();
+  const camera = worldwide
+    ? { center: [0, 15], zoom: 0 }
+    : { center: map?.getCenter() ?? [135.5023, 34.6937], zoom: map?.getZoom() ?? 11 };
+  formAreaPreview = createAreaPreview($('form-area-map'), $('form-area-status'), area, bounds, camera);
 }
 
-function openForm(existing) {
+function openForm(existing, adminSearch = null) {
   if (!state.me) {
     toast('ログインが必要です');
     return;
@@ -1054,7 +1075,18 @@ function openForm(existing) {
 
   openPanel(`
     <h2>${existing ? '依頼を編集' : '依頼を投稿'}</h2>
+    ${adminSearch ? '<button class="btn btn-small" id="back-to-quest-admin" type="button">クエスト管理に戻る</button>' : ''}
     <form class="form" id="request-form">
+      <input id="f-area-mode" type="hidden" value="${worldwide ? 'worldwide' : 'area'}">
+      <div class="area-box">
+        <strong>対象エリア</strong>
+        <p id="form-area-summary" class="hint"></p>
+        <div class="form-area-map-panel">
+          <div id="form-area-map" role="group" aria-label="対象エリアの地図"></div>
+          <p id="form-area-status" class="card-map-status" role="status"></p>
+        </div>
+        <button id="f-pick" class="btn btn-small" type="button">地図で範囲を指定</button>
+      </div>
       <label>タイトル
         <input id="f-title" type="text" required maxlength="120" value="${existing ? esc(existing.title) : ''}">
       </label>
@@ -1093,12 +1125,6 @@ function openForm(existing) {
         <input id="f-reward" type="text" maxlength="300" value="${existing && existing.reward_text ? esc(existing.reward_text) : ''}" placeholder="例: 交通費実費を負担します">
         <span class="hint">金銭・物品・交通費負担などを自由に記載できます。受け渡しは当事者間で行い、ギルドは決済・支払い保証・仲介を行いません。</span>
       </label>
-      <input id="f-area-mode" type="hidden" value="${worldwide ? 'worldwide' : 'area'}">
-      <div class="area-box">
-        <strong>対象エリア</strong>
-        <p id="form-area-summary" class="hint"></p>
-        <button id="f-pick" class="btn btn-small" type="button">地図で範囲を指定</button>
-      </div>
       <p class="error-text" id="form-error"></p>
       <button class="btn btn-primary" type="submit">${existing ? '保存する' : '投稿する'}</button>
     </form>`);
@@ -1106,8 +1132,10 @@ function openForm(existing) {
   drawPick();
   if (existing && bounds) fitToArea(existing.area);
 
+  $('back-to-quest-admin')?.addEventListener('click', () => openGuildAdmin('quests', adminSearch));
   const areaMode = $('f-area-mode');
   $('f-pick').addEventListener('click', () => {
+    closeFormAreaPreview();
     state.pick.active = true;
     $('panel').hidden = true;
     $('pick-controls').hidden = false;
@@ -1159,7 +1187,8 @@ function openForm(existing) {
         toast('保存しました');
         const id = state.editingId;
         state.editingId = null;
-        await openDetail(id);
+        if (adminSearch) openGuildAdmin('quests', adminSearch);
+        else await openDetail(id);
       } else {
         const res = await api('/requests', { method: 'POST', body: payload });
         toast('投稿しました');
@@ -1183,6 +1212,112 @@ $('pick-confirm')?.addEventListener('click', () => {
   toast('対象範囲を設定しました');
 });
 
+function openGuildAdmin(kind, initialSearch = { q: '', status: '' }) {
+  const quests = kind === 'quests';
+  const path = '/admin/' + kind;
+  openPanel(`
+    <h2>${quests ? 'クエスト管理' : 'マッパー管理'}</h2>
+    <form class="form" id="guild-admin-search">
+      <label>${quests ? 'タイトル・説明・依頼者・クエストID' : '表示名・OSMユーザーID'}
+        <input name="q" maxlength="120" value="${esc(initialSearch.q)}">
+      </label>
+      ${quests ? `<label>状態
+        <select name="status">
+          <option value="">すべて</option>
+          ${Object.entries(STATUS_LABELS).map(([value, label]) =>
+            `<option value="${value}"${initialSearch.status === value ? ' selected' : ''}>${esc(label)}</option>`).join('')}
+        </select>
+      </label>` : ''}
+      <button class="btn btn-small" type="submit">検索</button>
+    </form>
+    <p id="guild-admin-status" role="status"></p>
+    <div id="guild-admin-results" class="guild-admin-list"></div>
+    <button class="btn" id="guild-admin-more" type="button" hidden>さらに表示</button>`);
+  const form = $('guild-admin-search');
+  const status = $('guild-admin-status');
+  const results = $('guild-admin-results');
+  const more = $('guild-admin-more');
+  let search = initialSearch;
+  let nextBefore = null;
+  let revision = 0;
+
+  async function load(append = false) {
+    const version = ++revision;
+    const params = new URLSearchParams(search);
+    if (append) params.set('before', nextBefore);
+    else results.innerHTML = '';
+    more.hidden = true;
+    status.textContent = '読み込み中…';
+    try {
+      const data = await api(path + '?' + params);
+      if (version !== revision) return;
+      results.insertAdjacentHTML('beforeend', data.items.map((item) => quests
+        ? `<article class="guild-admin-item" data-id="${item.id}">
+            <strong>#${item.id} ${esc(item.title)}</strong>
+            <p>${esc(STATUS_LABELS[item.status])} · ${esc(item.category)} · ${esc(item.owner_name)}</p>
+            <button class="btn btn-small" type="button" data-action="edit">編集</button>
+            <button class="btn btn-small btn-danger" type="button" data-action="delete">削除</button>
+          </article>`
+        : `<article class="guild-admin-item" data-id="${item.id}">
+            <strong>${esc(item.display_name)}</strong>
+            <p>OSM ID ${esc(item.osm_user_id)} · ${item.is_admin ? '管理者' : 'マッパー'}${item.is_self ? '（自分）' : ''}</p>
+            ${item.is_self ? '' : `<button class="btn btn-small" type="button" data-action="${item.is_admin ? 'revoke' : 'grant'}">
+              ${item.is_admin ? '管理者を解除' : '管理者に指定'}</button>`}
+          </article>`).join(''));
+      nextBefore = data.next_before;
+      more.hidden = !nextBefore;
+      status.textContent = results.childElementCount ? '' : '該当する項目がありません。';
+    } catch (error) {
+      if (version !== revision) return;
+      more.hidden = !append;
+      status.textContent = error.message;
+    }
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const fields = new FormData(form);
+    search = { q: fields.get('q').trim(), status: fields.get('status') ?? '' };
+    load();
+  });
+  more.addEventListener('click', () => load(true));
+  results.addEventListener('click', async (event) => {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    const article = button.closest('[data-id]');
+    const id = article.dataset.id;
+    const name = article.querySelector('strong').textContent;
+    const action = button.dataset.action;
+    const currentPanel = panelRevision;
+    const currentSearch = search;
+    const deleting = action === 'delete';
+    if (deleting && !window.confirm(`「${name}」を削除しますか？ 参加・報告履歴も削除され、元に戻せません。`)) return;
+    if (!quests && !window.confirm(`「${name}」の管理者権限を${action === 'grant' ? '付与' : '解除'}しますか？`)) return;
+    button.disabled = true;
+    try {
+      if (action === 'edit') {
+        const data = await api('/requests/' + id);
+        if (panelRevision === currentPanel && search === currentSearch) openForm(data.request, currentSearch);
+        return;
+      }
+      await api(path + '/' + id, deleting
+        ? { method: 'DELETE' }
+        : { method: 'PATCH', body: { is_admin: action === 'grant' } });
+      if (deleting) {
+        roomCache.clear();
+        loadRequests();
+      }
+      if (panelRevision === currentPanel) load();
+      toast(deleting ? 'クエストを削除しました' : '管理者権限を更新しました');
+    } catch (error) {
+      if (panelRevision === currentPanel) status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  load();
+}
+
 // -------------------------------------------------------------------- auth
 
 async function loadMe() {
@@ -1190,6 +1325,7 @@ async function loadMe() {
     const data = await api('/me');
     state.me = data.user;
     state.csrf = data.csrf_token;
+    if ($('guild-admin-nav')) $('guild-admin-nav').hidden = !data.submission_admin;
     const adminHeading = $('guild-admin-heading');
     if (adminHeading) adminHeading.hidden = !data.submission_admin;
     const submissions = $('btn-submissions');
@@ -1271,6 +1407,7 @@ async function logout() {
   try {
     await api('/auth/logout', { method: 'POST', body: {} });
     state.me = null;
+    if ($('guild-admin-nav')) $('guild-admin-nav').hidden = true;
     const submissions = $('btn-submissions');
     if (submissions) submissions.hidden = true;
     if ($('guild-admin-heading')) $('guild-admin-heading').hidden = true;
@@ -1340,6 +1477,14 @@ function setGuildRoom(room, targetArea = null) {
 }
 
 if (document.querySelector?.('.guild-nav')) {
+  $('nav-quest-admin')?.addEventListener('click', () => {
+    openGuildAdmin('quests');
+    $('panel-close').focus();
+  });
+  $('nav-mapper-admin')?.addEventListener('click', () => {
+    openGuildAdmin('mappers');
+    $('panel-close').focus();
+  });
   $('nav-board').addEventListener('click', () => {
     setGuildRoom('board');
     $('request-list-heading').focus({ preventScroll: true });

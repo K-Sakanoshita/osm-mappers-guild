@@ -940,5 +940,51 @@ check("difficulty factors: reject invalid values", all(
     call(A, "PATCH", factor_url, {"difficulty_factors": value}, csrfA)[0] == 400
     for value in [None, ["unknown"], [["field_survey"]], {"factor": "field_survey"}]))
 
+# --- Guild administration
+admin_quest_url = f"/admin/quests/{quest_id}"
+quest_url = f"/requests/{quest_id}"
+check("admin: login and permissions are required",
+      call(anon, "GET", "/admin/quests")[0] == 401 and
+      call(B, "GET", "/admin/mappers")[0] == 403 and
+      call(B, "DELETE", admin_quest_url, csrf=csrfB)[0] == 403 and
+      call(B, "PATCH", quest_url, {"title": "Unauthorized edit"}, csrfB)[0] == 403)
+check("admin: role changes require CSRF and prohibit self-demotion",
+      call(A, "PATCH", "/admin/mappers/2", {"is_admin": True})[0] == 403 and
+      call(A, "PATCH", "/admin/mappers/1", {"is_admin": False}, csrfA)[0] == 403)
+s, d = call(A, "GET", "/admin/mappers?q=2002")
+check("admin: mapper list searches OSM ID",
+      s == 200 and [row["id"] for row in d["items"]] == [2] and not d["items"][0]["is_admin"], d)
+check("admin: newly granted access applies to existing sessions",
+      call(A, "PATCH", "/admin/mappers/2", {"is_admin": True}, csrfA)[0] == 200 and
+      call(B, "GET", "/me")[1]["submission_admin"] is True and
+      call(B, "GET", "/admin/quests")[0] == 200)
+check("admin: revocation overrides the configured initial role",
+      call(A, "PATCH", "/admin/mappers/3", {"is_admin": False}, csrfA)[0] == 200 and
+      call(C, "GET", "/me")[1]["submission_admin"] is False and
+      call(C, "GET", "/admin/quests")[0] == 403)
+s, d = call(B, "GET", "/admin/quests?q=Region+pagination")
+count = len(d["items"])
+next_before = d["next_before"]
+s2, d2 = call(B, "GET", f"/admin/quests?q=Region+pagination&before={next_before}")
+check("admin: quest search paginates without overlap",
+      s == s2 == 200 and count == len(d2["items"]) == 50
+      and max(row["id"] for row in d2["items"]) < next_before)
+s, d = call(B, "PATCH", quest_url, {"title": "Admin edit"}, csrfB)
+check("admin: edit another user's quest", s == 200 and d["request"]["title"] == "Admin edit", d)
+with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
+    linked = db.execute("SELECT id FROM submissions WHERE quest_request_id = ?", (quest_id,)).fetchall()
+    mapping_count = db.execute("SELECT COUNT(*) FROM submission_mappings").fetchone()
+check("admin: delete requires CSRF, then permanently removes quest",
+      call(B, "DELETE", admin_quest_url)[0] == 403 and
+      call(B, "DELETE", admin_quest_url, csrf=csrfB)[0] == 200 and
+      call(anon, "GET", quest_url)[0] == 404 and
+      call(B, "DELETE", admin_quest_url, csrf=csrfB)[0] == 404)
+with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
+    check("admin: deletion cascades to reports and preserves intake and OSM mappings",
+          bool(linked) and all(db.execute("SELECT quest_request_id FROM submissions WHERE id = ?", row).fetchone() == (None,)
+                               for row in linked)
+          and not db.execute("SELECT 1 FROM assignments WHERE request_id = ?", (quest_id,)).fetchone()
+          and db.execute("SELECT COUNT(*) FROM submission_mappings").fetchone() == mapping_count)
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

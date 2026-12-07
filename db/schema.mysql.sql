@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS users (
   id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   osm_user_id  BIGINT NOT NULL,
   display_name VARCHAR(191) NOT NULL,
+  guild_admin  TINYINT NULL,
   created_at   DATETIME NOT NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_osm_user_id (osm_user_id)
