@@ -5,9 +5,13 @@ CREATE TABLE IF NOT EXISTS users (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   osm_user_id  INTEGER NOT NULL UNIQUE,
   display_name TEXT NOT NULL,
+  guild_name   TEXT NULL,
+  guild_name_updated_at TEXT NULL,
   guild_admin  INTEGER NULL,
   created_at   TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_users_guild_name ON users (guild_name);
 
 CREATE TABLE IF NOT EXISTS requests (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,

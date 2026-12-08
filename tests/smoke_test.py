@@ -123,6 +123,40 @@ B = authenticated_client(2)
 s, d = call(B, "GET", "/me"); csrfB = d["csrf_token"]
 check("me B", d["user"]["osm_user_id"] == 2002, str(d))
 
+# --- ギルド名は本人のプロフィールに保存し、候補には名前だけを公開
+def guild_names(**params):
+    return call(anon, "GET", "/guild-names?" + urllib.parse.urlencode(params))
+
+def set_guild(op, csrf, name, **extra):
+    return call(op, "PATCH", "/me/guild-name", {"guild_name": name, **extra}, csrf)
+
+check("guild names initially empty", guild_names() == (200, {"items": [], "next_after": None}))
+check("guild setting requires login", set_guild(anon, None, "北摂マッパーズ")[0] == 401)
+check("guild setting requires CSRF", set_guild(A, None, "北摂マッパーズ")[0] == 403)
+check("guild setting rejects other user ID", set_guild(A, csrfA, "北摂マッパーズ", user_id=2)[0] == 400)
+for bad in ["<script>", "abc\u202e", "あ" * 41, ["名前"], "非表示サンプル"]:
+    check(f"invalid guild name {bad!r}", set_guild(A, csrfA, bad)[0] == 400)
+check("guild setting trims spaces", set_guild(A, csrfA, "　北摂マッパーズ ") == (200, {"guild_name": "北摂マッパーズ"}))
+check("another user can use the same name", set_guild(B, csrfB, "北摂マッパーズ")[0] == 200)
+check("duplicate guild names are collapsed", guild_names(q="マッパー") == (200, {"items": ["北摂マッパーズ"], "next_after": None}))
+check("guild search with no results", guild_names(q="存在しない") == (200, {"items": [], "next_after": None}))
+check("guild setting rate limit", set_guild(A, csrfA, "関西地図師")[0] == 429)
+with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
+    db.execute("UPDATE users SET guild_name_updated_at = '2000-01-01 00:00:00' WHERE id = 1")
+    db.execute("UPDATE users SET guild_name = '非表示サンプル' WHERE id = 3")
+check("guild name can be renamed", set_guild(A, csrfA, "関西地図師")[0] == 200)
+s, d = call(B, "GET", "/me")
+check("guild rename preserves the other user and OSM display name",
+      s == 200 and d["user"]["guild_name"] == "北摂マッパーズ" and d["user"]["display_name"] == "マッパーB")
+s, d = guild_names(limit=1)
+check("guild name first page carries a cursor", s == 200 and d == {"items": ["北摂マッパーズ"], "next_after": "北摂マッパーズ"}, str(d))
+check("guild name cursor and moderation", guild_names(after=d["next_after"], limit=1) == (200, {"items": ["関西地図師"], "next_after": None}))
+check("guild name can be cleared", set_guild(B, csrfB, None) == (200, {"guild_name": None}))
+check("unused guild name disappears", guild_names() == (200, {"items": ["関西地図師"], "next_after": None}))
+set_guild(A, csrfA, None)
+with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
+    db.execute("UPDATE users SET guild_name = NULL WHERE id = 3")
+
 # --- 参加フロー
 s, d = call(B, "POST", f"/requests/{req_id}/join", {}, csrfB)
 check("B join", s == 200 and d["request"]["status"] == "in_progress", str(d))

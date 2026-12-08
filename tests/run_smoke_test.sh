@@ -32,6 +32,7 @@ return [
     'db_pass' => '',
     'cookie_samesite' => 'Lax',
     'osm_client_id' => 'test-client',
+    'hidden_guild_names' => ['非表示サンプル'],
     'submission_admin_osm_ids' => [1001, 3003],
     'submission_apps' => [
         'other-app' => ['origin' => 'https://other.example'],

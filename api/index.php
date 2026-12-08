@@ -150,7 +150,7 @@ function current_user(PDO $db): ?array
     if (!$id) {
         return null;
     }
-    $stmt = $db->prepare('SELECT id, osm_user_id, display_name, created_at, guild_admin FROM users WHERE id = ?');
+    $stmt = $db->prepare('SELECT id, osm_user_id, display_name, guild_name, created_at, guild_admin FROM users WHERE id = ?');
     $stmt->execute([$id]);
     $user = $stmt->fetch();
     return $user ?: null;
@@ -614,6 +614,75 @@ function route_guild_admin(PDO $db, array $config, string $method, string $route
     fail(404, 'APIが見つかりません');
 }
 
+function guild_name_input($value): ?string
+{
+    if ($value === null) return null;
+    if (!is_string($value) || strlen($value) > 512 || !mb_check_encoding($value, 'UTF-8')) {
+        fail(400, 'ギルド名の形式が正しくありません');
+    }
+    $name = preg_replace('/^\p{Z}+|\p{Z}+$/u', '', $value);
+    if (str_len($name) > 40 || preg_match('/[\p{C}<>]/u', $name)) {
+        fail(400, 'ギルド名は使用できる文字で40文字以内にしてください');
+    }
+    return $name === '' ? null : $name;
+}
+
+function list_guild_names(PDO $db, array $blocked): void
+{
+    $query = guild_name_input($_GET['q'] ?? null);
+    $after = guild_name_input($_GET['after'] ?? null);
+    $limit = filter_var($_GET['limit'] ?? 20, FILTER_VALIDATE_INT, [
+        'options' => ['min_range' => 1, 'max_range' => 20],
+    ]);
+    if ($limit === false) fail(400, '表示件数が正しくありません');
+    $where = ['osm_user_id > 0', 'guild_name IS NOT NULL'];
+    $params = [];
+    if ($query !== null) {
+        // MySQLの大文字・小文字等の同一視を避け、SQLiteと同じ完全一致の部分検索にする。
+        $value = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'BINARY guild_name' : 'guild_name';
+        $where[] = "INSTR($value, ?) > 0";
+        $params[] = $query;
+    }
+    if ($after !== null) {
+        $where[] = 'guild_name > ?';
+        $params[] = $after;
+    }
+    if ($blocked) {
+        $where[] = 'guild_name NOT IN (' . implode(', ', array_fill(0, count($blocked), '?')) . ')';
+        $params = array_merge($params, $blocked);
+    }
+    $sql = 'SELECT DISTINCT guild_name FROM users WHERE ' . implode(' AND ', $where)
+        . ' ORDER BY guild_name LIMIT ' . ($limit + 1);
+    $items = submission_query($db, $sql, $params)->fetchAll(PDO::FETCH_COLUMN);
+    $more = count($items) > $limit;
+    if ($more) array_pop($items);
+    out(['items' => $items, 'next_after' => $more ? end($items) : null]);
+}
+
+function update_guild_name(PDO $db, array $blocked): void
+{
+    $user = require_login($db);
+    require_csrf();
+    $body = body_json(2048, true);
+    if (array_keys($body) !== ['guild_name']) fail(400, 'ギルド名を指定してください');
+    $name = guild_name_input($body['guild_name']);
+    if ($name !== null && in_array($name, $blocked, true)) fail(400, 'このギルド名は使用できません');
+    if ($name !== $user['guild_name']) {
+        if ($name === null) {
+            submission_query($db, 'UPDATE users SET guild_name = NULL WHERE id = ?', [$user['id']]);
+        } else {
+            $cutoff = date('Y-m-d H:i:s', time() - 10);
+            $updated = submission_query($db, 'UPDATE users SET guild_name = ?, guild_name_updated_at = ? WHERE id = ?
+                AND (guild_name_updated_at IS NULL OR guild_name_updated_at <= ?)', [$name, now(), $user['id'], $cutoff]);
+            if (!$updated->rowCount()) {
+                header('Retry-After: 10');
+                fail(429, 'ギルド名の変更は10秒ほど待ってからお試しください');
+            }
+        }
+    }
+    out(['guild_name' => $name]);
+}
+
 function route(PDO $db, array $config, string $method, string $route): void
 {
     if ($route === '/health' && $method === 'GET') {
@@ -628,6 +697,16 @@ function route(PDO $db, array $config, string $method, string $route): void
         route_guild_admin($db, $config, $method, $route);
     }
 
+    if ($route === '/guild-names' && $method === 'GET') {
+        header('Cache-Control: no-store');
+        list_guild_names($db, $config['hidden_guild_names'] ?? []);
+    }
+
+    if ($route === '/me/guild-name' && $method === 'PATCH') {
+        header('Cache-Control: no-store');
+        update_guild_name($db, $config['hidden_guild_names'] ?? []);
+    }
+
     if ($route === '/me' && $method === 'GET') {
         header('Cache-Control: no-store');
         $user = current_user($db);
@@ -636,6 +715,7 @@ function route(PDO $db, array $config, string $method, string $route): void
                 'id' => (int)$user['id'],
                 'osm_user_id' => (int)$user['osm_user_id'],
                 'display_name' => $user['display_name'],
+                'guild_name' => $user['guild_name'],
             ] : null,
             'csrf_token' => $_SESSION['csrf'],
             'categories' => CATEGORIES,

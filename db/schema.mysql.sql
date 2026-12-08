@@ -5,10 +5,13 @@ CREATE TABLE IF NOT EXISTS users (
   id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   osm_user_id  BIGINT NOT NULL,
   display_name VARCHAR(191) NOT NULL,
+  guild_name   VARCHAR(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+  guild_name_updated_at DATETIME NULL,
   guild_admin  TINYINT NULL,
   created_at   DATETIME NOT NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_users_osm_user_id (osm_user_id)
+  UNIQUE KEY uq_users_osm_user_id (osm_user_id),
+  KEY idx_users_guild_name (guild_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS requests (

@@ -33,6 +33,9 @@ return [
     // 管理者のOSM数値ユーザーIDを整数で指定。内部ユーザーIDではありません。
     'submission_admin_osm_ids' => [],
 
+    // 通報対応などで候補から非表示にするギルド名を完全一致で指定。
+    'hidden_guild_names' => [],
+
     // このAPIの公開URL（末尾スラッシュなし）。OAuthのリダイレクトURI生成に使う。
     // 別ドメインへのAPI直接アクセスではサードパーティCookie制限を受け得ます。
     // 本番Cloudflare Worker利用時: 'https://guild-api.openacrossbase.net/api'

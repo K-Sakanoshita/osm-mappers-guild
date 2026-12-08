@@ -630,6 +630,95 @@ function filterOptions(labels, selected) {
     `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`).join('');
 }
 
+function bindGuildNameSettings() {
+  const dialog = $('guild-name-dialog');
+  const form = $('guild-name-form');
+  const search = $('guild-name-search');
+  const choices = $('guild-name-choices');
+  const more = $('guild-name-more');
+  const listStatus = $('guild-name-list-status');
+  const saveStatus = $('guild-name-save-status');
+  const save = $('guild-name-save');
+  const clear = $('guild-name-clear');
+  let revision = 0;
+  let query = '';
+  let cursor = null;
+  let saving = false;
+
+  async function loadNames(reset) {
+    const request = ++revision;
+    if (reset) {
+      query = search.elements.q.value.trim();
+      cursor = null;
+      choices.replaceChildren();
+    }
+    const params = new URLSearchParams({q: query});
+    if (cursor) params.set('after', cursor);
+    more.hidden = true;
+    listStatus.textContent = '候補を読み込んでいます…';
+    try {
+      const data = await api('/guild-names?' + params);
+      if (request !== revision || !dialog.open) return;
+      for (const name of data.items) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-small';
+        button.textContent = name;
+        button.addEventListener('click', () => { form.elements.guild_name.value = name; });
+        choices.append(button);
+      }
+      cursor = data.next_after;
+      more.textContent = 'さらに読み込む';
+      more.hidden = !cursor;
+      listStatus.textContent = choices.childElementCount ? '' : '該当するギルド名はありません';
+    } catch (error) {
+      if (request !== revision || !dialog.open) return;
+      listStatus.textContent = '候補を取得できませんでした。' + error.message;
+      more.textContent = '再試行';
+      more.hidden = false;
+    }
+  }
+
+  async function saveName(name) {
+    if (saving) return;
+    saving = true;
+    save.disabled = clear.disabled = true;
+    saveStatus.textContent = '保存しています…';
+    const me = state.me;
+    try {
+      const data = await api('/me/guild-name', {method: 'PATCH', body: {guild_name: name}});
+      if (state.me !== me) throw new Error('ログイン状態が変わりました');
+      state.me.guild_name = data.guild_name;
+      $('record-guild-name').textContent = data.guild_name ?? '未設定';
+      renderAccountGuildName();
+      dialog.close();
+    } catch (error) {
+      saveStatus.textContent = error.message;
+    } finally {
+      saving = false;
+      save.disabled = clear.disabled = false;
+    }
+  }
+
+  $('record-guild-settings').addEventListener('click', () => {
+    form.elements.guild_name.value = state.me.guild_name ?? '';
+    $('guild-name-current').textContent = state.me.guild_name ?? '未設定';
+    search.reset();
+    saveStatus.textContent = '';
+    dialog.showModal();
+    loadNames(true);
+  });
+  search.addEventListener('submit', event => { event.preventDefault(); loadNames(true); });
+  more.addEventListener('click', () => loadNames(false));
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    saveName(form.elements.guild_name.value);
+  });
+  clear.addEventListener('click', () => saveName(null));
+  $('guild-name-cancel').addEventListener('click', () => { if (!saving) dialog.close(); });
+  dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+}
+
 async function openMyPage(restore = false) {
   if (!state.me) { toast('ログインが必要です'); return; }
   clearPickedArea();
@@ -640,9 +729,35 @@ async function openMyPage(restore = false) {
     <div class="ledger-heading">
       <img src="./art/ledger.svg" width="68" height="49" alt="">
       <div><h2>記録室</h2>
-        <p class="mypage-user"><a href="https://www.openstreetmap.org/user/${encodeURIComponent(state.me.display_name)}" target="_blank" rel="noopener">${esc(state.me.display_name)} さん</a></p>
+        <p class="mypage-user">${$('account-image').hidden ? '' : `<img class="record-avatar" src="${esc($('account-image').src)}" alt="" referrerpolicy="no-referrer">`}<a href="https://www.openstreetmap.org/user/${encodeURIComponent(state.me.display_name)}" target="_blank" rel="noopener">${esc(state.me.display_name)} さん</a></p>
       </div>
     </div>
+    <section class="record-profile" aria-label="ギルドプロフィール">
+      <p>名乗っているギルド：<strong id="record-guild-name">${esc(state.me.guild_name ?? '未設定')}</strong></p>
+      <button id="record-guild-settings" type="button" class="btn btn-small">ギルド名設定</button>
+      <p class="hint">ギルド名は任意です。設定すると名前が公開候補に表示されます。</p>
+    </section>
+    <dialog id="guild-name-dialog" class="guild-name-dialog" aria-labelledby="guild-name-title">
+      <h2 id="guild-name-title">ギルド名設定</h2>
+      <p>現在の設定：<strong id="guild-name-current"></strong></p>
+      <p class="hint">同じ名前を誰でも名乗れます。名前の一致は正式な所属や役職を保証しません。</p>
+      <form id="guild-name-search" class="guild-name-search">
+        <label>既存のギルド名を検索<input name="q" type="search" maxlength="80"></label>
+        <button type="submit" class="btn btn-small">検索</button>
+      </form>
+      <div id="guild-name-choices" class="guild-name-choices" aria-label="ギルド名候補" role="group"></div>
+      <p id="guild-name-list-status" class="hint" role="status"></p>
+      <button id="guild-name-more" type="button" class="btn btn-small" hidden>さらに読み込む</button>
+      <form id="guild-name-form">
+        <label>ギルド名（40文字以内）<input name="guild_name" type="text" maxlength="80" autocomplete="off"></label>
+        <p id="guild-name-save-status" class="hint" role="status"></p>
+        <div class="actions">
+          <button id="guild-name-clear" type="button" class="btn btn-small">未設定にする</button>
+          <button id="guild-name-cancel" type="button" class="btn btn-small">キャンセル</button>
+          <button id="guild-name-save" type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </dialog>
     <div class="actions">
       <button id="record-back" class="btn btn-small" type="button">ギルドホールに戻る</button>
       <button id="btn-new-request" class="btn btn-small" type="button">依頼を掲示する</button>
@@ -652,6 +767,7 @@ async function openMyPage(restore = false) {
       ${Object.entries(recordTabs).map(([key, tab]) => `<button id="record-tab-${key}" class="btn" type="button">${tab.title}</button>`).join('')}
     </nav>
     <section id="record-results" aria-label="記録室の検索結果"></section>`);
+  bindGuildNameSettings();
   $('btn-logout').addEventListener('click', logout);
   $('record-back').addEventListener('click', closePanel);
   $('btn-new-request').addEventListener('click', () => openForm(null));
@@ -1361,9 +1477,16 @@ function renderAuth() {
 
   const name = me.display_name;
   $('account-name').textContent = name;
-  $('account-toggle').title = name;
+  renderAccountGuildName();
   $('account-initial').textContent = [...name.trim()][0]?.toUpperCase() || '?';
   loadAccountAvatar(me);
+}
+
+function renderAccountGuildName() {
+  const {display_name, guild_name} = state.me;
+  $('account-toggle').title = guild_name ? display_name + ' / ' + guild_name : display_name;
+  $('account-guild-name').textContent = guild_name ?? '';
+  $('account-guild-name').hidden = !guild_name;
 }
 
 async function loadAccountAvatar(me) {

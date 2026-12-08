@@ -441,3 +441,26 @@ a.btn { display: inline-flex; align-items: center; }
 @media (861px <= width <= 1000px) {
   .guild-nav { flex-wrap: wrap; justify-content: center; }
 }
+
+.record-profile { margin: 12px 0; overflow-wrap: anywhere; }
+.mypage-user { display: flex; align-items: center; gap: 8px; }
+.record-avatar { width: 26px; height: 26px; object-fit: cover; border-radius: 50%; }
+.account-guild-name { padding: 6px 10px; overflow-wrap: anywhere; }
+.guild-name-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 16px;
+  border: 1px solid #a78550;
+  border-radius: 8px;
+  background: #fff5dc;
+  color: #312718;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.guild-name-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.guild-name-dialog label { display: grid; gap: 4px; }
+.guild-name-dialog input { min-width: 0; width: 100%; box-sizing: border-box; font: inherit; }
+.guild-name-search, .guild-name-choices { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin-bottom: 8px; }
+.guild-name-choices button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+#guild-name-form { margin-top: 12px; }
