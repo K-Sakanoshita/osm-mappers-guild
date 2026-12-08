@@ -512,8 +512,8 @@ function quest_review_candidates(PDO $db, int $requestId): array
 
 function can_review_request(array $config, ?array $viewer, array $request, array $facilities): bool
 {
-    if (!$viewer) return false;
-    return $facilities ? is_submission_admin($config, $viewer) : (int)$viewer['id'] === (int)$request['user_id'];
+    if (!$viewer || isset($request['daily_topics'])) return false;
+    return ($facilities || isset($request['expires_at'])) ? is_submission_admin($config, $viewer) : (int)$viewer['id'] === (int)$request['user_id'];
 }
 
 function fetch_changeset_xml(int $id): string

@@ -6,6 +6,6 @@ RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^(.*)$ index.php [QSA,L]
 
 # 設定と内部モジュールへの直接アクセスを禁止
-<FilesMatch "^(config(?:\.sample)?|submission-handlers|request-regions)\.php$">
+<FilesMatch "^(config(?:\.sample)?|submission-handlers|request-regions|recurring-quests)\.php$">
   Require all denied
 </FilesMatch>

@@ -22,6 +22,9 @@ $config = require $configFile;
 
 require_once __DIR__ . '/submission-handlers.php';
 require_once __DIR__ . '/request-regions.php';
+require_once __DIR__ . '/recurring-quests.php';
+
+$generateRecurring = PHP_SAPI === 'cli' && ($argv[1] ?? '') === 'generate-recurring';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Vary: Origin');
@@ -76,7 +79,7 @@ if ($externalOrigin) {
 }
 
 // セッション（クロスオリジン運用を想定し SameSite は設定値に従う）
-if (!in_array($route, ['/submissions/intake', '/submissions/resolve'], true)) {
+if (!$generateRecurring && !in_array($route, ['/submissions/intake', '/submissions/resolve'], true)) {
     $samesite = $config['cookie_samesite'] ?? 'Lax';
     session_set_cookie_params([
         'lifetime' => 0,
@@ -103,6 +106,7 @@ try {
     }
 } catch (Throwable $e) {
     error_log('DB connect failed: ' . $e->getMessage());
+    if ($generateRecurring) exit(1);
     fail(500, 'データベースに接続できません');
 }
 
@@ -348,6 +352,7 @@ function fetch_request(PDO $db, int $id): ?array
 {
     $stmt = $db->prepare(
         'SELECT r.*, u.display_name AS owner_name, u.osm_user_id AS owner_osm_id,
+                (SELECT topics FROM daily_quest_days WHERE request_id = r.id) AS daily_topics,
                 (SELECT GROUP_CONCAT(rr.region_code) FROM request_regions rr WHERE rr.request_id = r.id) AS region_codes,
                 (SELECT COUNT(*) FROM likes rs WHERE rs.request_id = r.id) AS support_count
          FROM requests r JOIN users u ON u.id = r.user_id WHERE r.id = ?'
@@ -387,6 +392,8 @@ function list_assignment_counts(PDO $db, array $requestIds): array
 
 function present_request(array $row, array $counts = []): array
 {
+    $row['expired'] = request_expired($row);
+    if (isset($row['daily_topics'])) $row['daily_topics'] = json_decode($row['daily_topics'], true, 512, JSON_THROW_ON_ERROR);
     $row['difficulty_factors'] = json_decode($row['difficulty_factors'] ?? '[]', true);
     $row['area'] = json_decode($row['area_geojson'], true);
     $regions = $row['region_codes'] ?? '';
@@ -493,12 +500,18 @@ function upsert_user(PDO $db, int $osmId, string $displayName): array
 // ------------------------------------------------------------------- router
 
 try {
+    if ($generateRecurring) {
+        $created = generate_recurring_quests($db, new DateTimeImmutable());
+        echo "Generated quests: $created" . PHP_EOL;
+        exit(0);
+    }
     route($db, $config, $method, $route);
 } catch (Throwable $e) {
     if ($db->inTransaction()) {
         $db->rollBack();
     }
     error_log('API error: ' . $e->getMessage());
+    if ($generateRecurring) exit(1);
     fail(500, 'サーバ内部でエラーが発生しました');
 }
 
@@ -511,9 +524,13 @@ function route_guild_admin(PDO $db, array $config, string $method, string $route
     header('Cache-Control: private, no-store');
     if ($method !== 'GET') require_csrf();
 
+    if (preg_match('#^/admin/quests/templates(?:/|$)#D', $route)) {
+        route_quest_templates($db, $method, $route);
+    }
+
     if ($method === 'GET' && in_array($route, ['/admin/quests', '/admin/mappers'], true)) {
         $quests = $route === '/admin/quests';
-        $where = [];
+        $where = $quests ? [] : ['osm_user_id > 0'];
         $params = [];
         if (isset($_GET['before'])) {
             $before = submission_id($_GET['before']);
@@ -540,7 +557,7 @@ function route_guild_admin(PDO $db, array $config, string $method, string $route
         }
         $filter = $where ? ' WHERE ' . implode(' AND ', $where) : '';
         $sql = $quests
-            ? 'SELECT r.id, r.title, r.status, r.category, u.display_name AS owner_name FROM requests r
+            ? 'SELECT r.id, r.title, r.status, r.category, r.quest_kind, r.expires_at, u.display_name AS owner_name FROM requests r
                JOIN users u ON u.id = r.user_id' . $filter . ' ORDER BY r.id DESC LIMIT 51'
             : 'SELECT id, osm_user_id, display_name, guild_admin FROM users' . $filter . ' ORDER BY id DESC LIMIT 51';
         $rows = submission_query($db, $sql, $params)->fetchAll();
@@ -548,7 +565,9 @@ function route_guild_admin(PDO $db, array $config, string $method, string $route
         if ($more) array_pop($rows);
         foreach ($rows as &$row) {
             $row['id'] = (int)$row['id'];
-            if (!$quests) {
+            if ($quests) {
+                $row['expired'] = request_expired($row);
+            } else {
                 $row['is_admin'] = is_submission_admin($config, $row);
                 $row['is_self'] = $row['id'] === (int)$me['id'];
                 unset($row['guild_admin']);
@@ -577,7 +596,7 @@ function route_guild_admin(PDO $db, array $config, string $method, string $route
                 $db->rollBack();
                 fail(403, '管理者権限が必要です');
             }
-            if (!isset($byId[$id])) {
+            if (!isset($byId[$id]) || (int)$byId[$id]['osm_user_id'] <= 0) {
                 $db->rollBack();
                 fail(404, 'マッパーが見つかりません');
             }
@@ -685,6 +704,15 @@ function update_guild_name(PDO $db, array $blocked): void
 
 function route(PDO $db, array $config, string $method, string $route): void
 {
+    if ($route === '/daily-quest' && $method === 'GET') {
+        header('Cache-Control: no-store');
+        [$period] = recurring_quest_period('daily', new DateTimeImmutable());
+        $id = submission_query($db, 'SELECT request_id FROM daily_quest_days WHERE period_key = ?', [$period])->fetchColumn();
+        $request = $id ? fetch_request($db, (int)$id) : null;
+        out(['request' => $request && $request['status'] !== 'withdrawn'
+            ? present_request($request, request_assignment_counts($db, (int)$id)) : null]);
+    }
+
     if ($route === '/health' && $method === 'GET') {
         out(['ok' => true]);
     }
@@ -788,11 +816,21 @@ function route(PDO $db, array $config, string $method, string $route): void
     if ($route === '/requests' && $method === 'GET') {
         $where = [];
         $args = [];
+        $activePeriod = '(r.expires_at IS NULL OR r.expires_at > ?)';
+        $utcNow = gmdate('Y-m-d H:i:s');
+        if (($_GET['board'] ?? '') === '1') {
+            $where[] = "(r.status <> 'completed' OR COALESCE(
+                (SELECT MAX(e.created_at) FROM review_events e WHERE e.request_id = r.id AND e.event_type = 'complete'),
+                r.updated_at) >= ?)";
+            $args[] = date('Y-m-d H:i:s', time() - 7 * 86400);
+            $where[] = "(r.status IN ('completed', 'withdrawn') OR $activePeriod)";
+            $args[] = $utcNow;
+        }
         $status = $_GET['status'] ?? '';
         if (is_string($status) && $status !== '') {
             if ($status === 'accepting' || $status === 'registration_closed') {
-                $where[] = "r.status NOT IN ('completed', 'withdrawn') AND r.registration_closed = ?";
-                $args[] = (int)($status === 'registration_closed');
+                $where[] = "r.status NOT IN ('completed', 'withdrawn') AND r.registration_closed = ? AND $activePeriod";
+                array_push($args, (int)($status === 'registration_closed'), $utcNow);
             } elseif ($status === 'awaiting_review') {
                 // awaiting_review は仮想フィルタ: 未確認の報告（reported）が1件以上ある依頼を返す。
                 $where[] = "EXISTS (SELECT 1 FROM assignments a WHERE a.request_id = r.id AND a.status = 'reported')";
@@ -1257,6 +1295,7 @@ function route(PDO $db, array $config, string $method, string $route): void
         }
 
         if ($action === 'join') {
+            if (request_expired($req)) fail(409, 'このクエストの参加期限は終了しました');
             if (in_array($req['status'], ['completed', 'withdrawn'], true)) {
                 fail(409, 'この依頼は参加を受け付けていません');
             }
@@ -1266,8 +1305,16 @@ function route(PDO $db, array $config, string $method, string $route): void
             if ($myAssignment) {
                 fail(409, 'すでに参加しています');
             }
-            $stmt = $db->prepare('INSERT INTO assignments (request_id, user_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)');
-            $stmt->execute([$id, $me['id'], 'joined', now(), now()]);
+            if (isset($req['daily_topics'])) {
+                $utc = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'UTC_TIMESTAMP()' : 'CURRENT_TIMESTAMP';
+                $stmt = submission_query($db, "INSERT INTO assignments (request_id, user_id, status, created_at, updated_at)
+                    SELECT id, ?, 'joined', ?, ? FROM requests WHERE id = ? AND expires_at > $utc
+                    AND registration_closed = 0 AND status NOT IN ('withdrawn', 'completed')", [$me['id'], now(), now(), $id]);
+                if (!$stmt->rowCount()) fail(409, 'このクエストの参加期限は終了しました');
+            } else {
+                submission_query($db, 'INSERT INTO assignments (request_id, user_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+                    [$id, $me['id'], 'joined', now(), now()]);
+            }
             $assignmentId = (int)$db->lastInsertId();
             log_event($db, $id, $assignmentId, (int)$me['id'], 'join', null);
             recompute_status($db, $id);
@@ -1301,6 +1348,17 @@ function route(PDO $db, array $config, string $method, string $route): void
                 fail(409, 'この参加はすでに報告済みです');
             }
             $b = body_json();
+            $dailyTopic = null;
+            if (isset($req['daily_topics'])) {
+                if (request_expired($req)) fail(409, 'デイリークエストの報告期限は終了しました');
+                $dailyTopic = $b['daily_topic_id'] ?? null;
+                $choices = json_decode($req['daily_topics'], true, 512, JSON_THROW_ON_ERROR);
+                if (!in_array($dailyTopic, array_column($choices, 'id'), true)) {
+                    fail(400, '今日のお題を1つ選んでください');
+                }
+            } elseif (array_key_exists('daily_topic_id', $b)) {
+                fail(400, 'この依頼にはデイリーのお題を指定できません');
+            }
             $facilities = quest_facilities($db, $id);
             $comment = $b['comment'] ?? null;
             if ($facilities && is_string($comment) && trim($comment) === '') $comment = null;
@@ -1308,8 +1366,8 @@ function route(PDO $db, array $config, string $method, string $route): void
                 fail(400, '報告コメントは1〜2000文字で入力してください');
             }
             $changesets = $b['changeset_ids'] ?? [];
-            if (!is_array($changesets) || count($changesets) < 1 || count($changesets) > 50) {
-                fail(400, 'Changeset ID を1〜50件指定してください');
+            if (!is_array($changesets) || (!isset($req['expires_at']) && count($changesets) < 1) || count($changesets) > 50) {
+                fail(400, isset($req['expires_at']) ? 'Changeset ID は50件まで指定できます' : 'Changeset ID を1〜50件指定してください');
             }
             $csIds = [];
             foreach ($changesets as $c) {
@@ -1321,11 +1379,21 @@ function route(PDO $db, array $config, string $method, string $route): void
             }
             $db->beginTransaction();
             try {
-                $stmt = $db->prepare('UPDATE assignments SET status = ?, updated_at = ? WHERE id = ? AND status = ?');
-                $stmt->execute(['reported', now(), $myAssignment['id'], $myAssignment['status']]);
+                if ($dailyTopic !== null) {
+                    $mysql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+                    if ($mysql) submission_query($db, 'SELECT id FROM requests WHERE id = ? FOR UPDATE', [$id])->fetchColumn();
+                    $utc = $mysql ? 'UTC_TIMESTAMP()' : 'CURRENT_TIMESTAMP';
+                    $stmt = submission_query($db, "UPDATE assignments SET status = 'reported', updated_at = ?, daily_topic_id = ?
+                        WHERE id = ? AND status = ? AND EXISTS (
+                            SELECT 1 FROM requests WHERE id = ? AND expires_at > $utc AND status NOT IN ('withdrawn', 'completed')
+                        )", [now(), $dailyTopic, $myAssignment['id'], $myAssignment['status'], $id]);
+                } else {
+                    $stmt = submission_query($db, 'UPDATE assignments SET status = ?, updated_at = ? WHERE id = ? AND status = ?',
+                        ['reported', now(), $myAssignment['id'], $myAssignment['status']]);
+                }
                 if ($stmt->rowCount() !== 1) {
                     $db->rollBack();
-                    fail(409, '報告状態が変わりました');
+                    fail(409, '報告状態が変わったか、報告期限が終了しました');
                 }
                 if ($facilities) {
                     submission_query($db, 'DELETE FROM assignment_changesets WHERE assignment_id = ?', [$myAssignment['id']]);
@@ -1346,6 +1414,7 @@ function route(PDO $db, array $config, string $method, string $route): void
         }
 
         if ($action === 'review') {
+            if (isset($req['daily_topics'])) fail(403, 'デイリークエストは日付が変わると自動で完了します');
             $facilities = quest_facilities($db, $id);
             if (!can_review_request($config, $me, $req, $facilities)) {
                 fail(403, '依頼者のみ確認できます');

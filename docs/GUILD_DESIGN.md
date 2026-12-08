@@ -17,4 +17,4 @@ frontend/art/ の紋章、梁とランタンの背景、帳簿は本プロジェ
 
 GET /requests は quest_kind（single、daily、weekly、monthly）、タイトルの部分一致 q（最大120文字）、既存の状態・カテゴリ・場所フィルターを組み合わせられます。participating=me は本人の my_assignment_status を返し、assignment_status で本人の参加状態を絞れます。記録室は更新順で30件ずつ取得し、次のカーソルで検索結果を続けます。
 
-既存環境はバックアップ後に db/migrations/008_quest_kind.mysql.sql または SQLite 版を適用し、PHP API、フロントの順に公開します。既存依頼・通常投稿・外部候補由来の依頼は単発です。定期発行は Issue #4 と後続の実装で扱います。
+既存環境はバックアップ後に db/migrations/008_quest_kind.mysql.sql または SQLite 版を適用し、PHP API、フロントの順に公開します。既存依頼・通常投稿・外部候補由来の依頼は単発です。デイリーとウィークリーの発行設定は[定期クエストの手順](RECURRING_QUESTS.md)を参照してください。

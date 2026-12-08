@@ -469,3 +469,8 @@ a.btn { display: inline-flex; align-items: center; }
 .scrapbook-options label { display: flex; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
 #request-area-box[hidden], #submission-page-header[hidden] { display: none; }
 .guild-candidates-frame { display: block; width: 100%; height: 72vh; margin-top: 12px; border: 1px solid var(--border); }
+
+.board-daily-quest { margin: 0 0 12px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); }
+.board-daily-quest h3 { margin: 0; font-size: 1rem; }
+.board-daily-quest ol { padding-inline-start: 1.5em; }
+.guild-map-mode .board-daily-quest { display: none; }

@@ -1,0 +1,9 @@
+ALTER TABLE assignments ADD COLUMN daily_topic_id VARCHAR(32) NULL;
+
+CREATE TABLE IF NOT EXISTS daily_quest_days (
+  period_key VARCHAR(24) NOT NULL PRIMARY KEY,
+  request_id BIGINT UNSIGNED UNIQUE,
+  topics TEXT NOT NULL,
+  finalized_at DATETIME NULL,
+  FOREIGN KEY (request_id) REFERENCES requests (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -35,7 +35,7 @@ GitHub PagesとさくらAPIを別サイトで直接接続すると、Cookie制�
 
 - 依頼ごとの「いいね」（ログインユーザーにつき1回、解除可能）
 - 依頼者が承認したマッパーの成果ごとの「いいね」（ログインユーザーにつき1回、解除可能）
-- デイリークエストは今後の開発段階。今回の変更には含めない
+- デイリークエスト（毎日3択、1人1件報告、締め切り後に自動完了）
 
 既存の Phase 2 DB は `db/migrations/003_unify_likes.mysql.sql` で依頼と成果のいいねを統合します。移行時はいいね操作を停止し、[配置手順](docs/DEPLOY.md)に従ってください。
 
@@ -48,6 +48,7 @@ GitHub PagesとさくらAPIを別サイトで直接接続すると、Cookie制�
 - ローカル開発: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
 - 本番配置: [docs/DEPLOY.md](docs/DEPLOY.md)
 - 地域検索 API・境界データ・移行: [docs/REGIONS.md](docs/REGIONS.md)
+- デイリー・ウィークリーのテンプレートと自動発行: [docs/RECURRING_QUESTS.md](docs/RECURRING_QUESTS.md)
 - 依頼検索 API と負荷計測: [docs/REQUEST_SEARCH.md](docs/REQUEST_SEARCH.md)
 
 ## ライセンス

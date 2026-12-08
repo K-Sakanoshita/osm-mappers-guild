@@ -41,6 +41,7 @@ const EVENT_LABELS = {
   join: '参加表明',
   leave: '参加解除',
   report: '作業報告',
+  daily_complete: 'デイリー達成',
   approve: '承認',
   request_changes: '修正依頼',
 };
@@ -450,6 +451,7 @@ function loadRequests({ debounce = false, restore = false } = {}) {
     params.set('area', 'located');
     params.set('bbox', viewportBbox().join(','));
   } else {
+    params.set('board', '1');
     const region = $('filter-prefecture')?.value;
     const keyword = $('filter-keyword')?.value?.trim();
     if (region) params.set('prefecture', region);
@@ -832,12 +834,13 @@ function renderRecordRows(view, tab) {
   $('record-list').innerHTML = view.rows.map(r => {
     const ownStatus = r.my_assignment_status;
     const status = owner ? r.status : ownStatus;
-    const badge = status ? `<span class="badge badge-${esc(status)}">${esc((owner ? STATUS_LABELS : ASSIGNMENT_LABELS)[status] || status)}</span>` : '';
+    const label = !owner && r.quest_kind === 'daily' ? dailyAssignmentLabel(status) : (owner ? STATUS_LABELS : ASSIGNMENT_LABELS)[status];
+    const badge = status ? `<span class="badge badge-${esc(status)}">${esc(label || status)}</span>` : '';
     return `<button class="mypage-card" type="button" data-request-id="${Number(r.id)}">
       <strong>${esc(r.title)}</strong>
       <span class="mypage-card-meta">${badge} ${esc(QUEST_KINDS[r.quest_kind] || QUEST_KINDS.single)} · ${esc(r.category)}
         ${owner && Number(r.reported_count) ? `<span class="badge badge-awaiting_review">報告を確認 ${Number(r.reported_count)} 件</span>` : ''}
-        ${!owner ? ` · 依頼全体 ${esc(STATUS_LABELS[r.status] || r.status)}` : ''}</span>
+        ${!owner ? ` · 依頼全体 ${r.expired ? '期限切れ' : esc(STATUS_LABELS[r.status] || r.status)}` : ''}</span>
     </button>`;
   }).join('');
   $('record-status').textContent = view.rows.length ? (view.cursor ? '' : 'すべての検索結果を表示しました。') : tab.empty;
@@ -909,10 +912,18 @@ function changesetSearchUrl(userId, area) {
   return 'https://api.openstreetmap.org/api/0.6/changesets.json?' + params;
 }
 
+function dailyAssignmentLabel(status) {
+  if (status === 'approved') return 'デイリー達成';
+  if (status === 'reported') return '報告済み・締め切り後に自動完了';
+  return ASSIGNMENT_LABELS[status] || status;
+}
+
 function renderDetail() {
   const d = state.detail;
   if (!d) return;
   const r = d.request;
+  const dailyTopics = r.daily_topics ?? [];
+  const daily = dailyTopics.length > 0;
   const questFacilities = d.quest_facilities || [];
   const unconfirmedFacilities = questFacilities.filter(facility => facility.status === 'approved');
   const me = state.me;
@@ -923,19 +934,26 @@ function renderDetail() {
     ${fromRecord ? '<button id="back-to-record" class="btn btn-small" type="button">記録室に戻る</button>' : ''}
     <h2>${esc(r.title)}</h2>
     <div class="meta">
-      <span class="badge badge-${esc(r.status)}">${esc(STATUS_LABELS[r.status] || r.status)}</span>
+      <span class="badge badge-${r.expired ? 'withdrawn' : esc(r.status)}">${r.expired ? '期限切れ' : esc(STATUS_LABELS[r.status] || r.status)}</span>
       <span>${esc(r.category)}</span>
       ${Object.hasOwn(DIFFICULTIES, r.difficulty) ? `<span class="card-difficulty">難易度 ${DIFFICULTIES[r.difficulty]}</span>` : ''}
       ${renderDifficultyFactors(r.difficulty_factors)}
       ${r.area == null ? `<span>${WORLDWIDE_LABEL}</span>` : ''}
       <span>依頼者: ${esc(r.owner_name)}</span>
       <span>参加 ${Number(r.participant_count || 0)} 人</span>
-      ${Number(r.reported_count || 0) >= 1 ? `<span class="badge badge-awaiting_review">確認待ち ${Number(r.reported_count)} 件</span>` : ''}
-      ${Number(r.approved_count || 0) >= 1 ? `<span class="badge badge-approved">承認済み ${Number(r.approved_count)} 名</span>` : ''}
+      ${Number(r.reported_count || 0) >= 1 ? `<span class="badge badge-awaiting_review">${daily ? '報告済み' : '確認待ち'} ${Number(r.reported_count)} 件</span>` : ''}
+      ${Number(r.approved_count || 0) >= 1 ? `<span class="badge badge-approved">${daily ? '達成' : '承認済み'} ${Number(r.approved_count)} 名</span>` : ''}
       <span>更新: ${esc(r.updated_at)}</span>
     </div>
-    ${r.registration_closed ? '<p class="hint">参加受付は締め切られています</p>' : ''}
+    ${r.expired ? `<p class="hint">${daily ? '参加と報告の受付は終了しました。' : '参加期限は終了しました。参加済みのマッパーは作業報告できます。'}</p>`
+      : r.registration_closed ? '<p class="hint">参加受付は締め切られています</p>' : ''}
+    ${r.expires_at ? `<p>${daily ? '参加・報告期限' : '参加期限'} ${esc(new Date(r.expires_at.replace(' ', 'T') + 'Z').toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', dateStyle: 'medium', timeStyle: 'short' }))}（日本時間）</p>` : ''}
+    ${r.verification_method ? `<p><strong>報告の確認方法</strong> ${esc(r.verification_method)}</p>` : ''}
     <p>${esc(r.description)}</p>
+    ${daily ? `<ol>${dailyTopics.map(topic => `<li><strong>${esc(topic.title)}</strong>
+      ${topic.description ? `<p>${esc(topic.description)}</p>` : ''}
+      ${topic.verification_method ? `<p class="hint">${esc(topic.verification_method)}</p>` : ''}
+    </li>`).join('')}</ol>` : ''}
     <p class="social-stat">依頼へのいいね <span id="support-count">${Number(r.support_count || 0)}</span> 件</p>
     ${r.reward_text ? `<p><strong>報酬・謝礼:</strong> ${esc(r.reward_text)}<br>
       <span class="hint" style="color:var(--muted);font-size:12px">※ 報酬の受け渡しは当事者間で行ってください。ギルドは決済・支払い保証・仲介を行いません。</span></p>` : ''}
@@ -947,8 +965,9 @@ function renderDetail() {
         <div class="participant">
           <div class="p-head">
             <span class="p-name">${esc(a.user_name)}</span>
-            <span class="badge badge-${esc(a.status)}">${esc(ASSIGNMENT_LABELS[a.status] || a.status)}</span>
+            <span class="badge badge-${esc(a.status)}">${esc(daily ? dailyAssignmentLabel(a.status) : ASSIGNMENT_LABELS[a.status] || a.status)}</span>
           </div>
+          ${daily && a.daily_topic_id ? `<p>${esc(dailyTopics.find(topic => topic.id === a.daily_topic_id)?.title)}</p>` : ''}
           ${changesetLinks(a.changeset_ids)}
           <div class="social-stat">いいね <span id="like-count-${a.id}">${Number(a.like_count || 0)}</span> 件
           ${me && a.user_id !== me.id && (a.liked_by_me || (a.status === 'approved' && r.status !== 'withdrawn')) ? `
@@ -992,9 +1011,9 @@ function renderDetail() {
     if (isOwner && !r.registration_closed && ['open', 'in_progress'].includes(r.status)) {
       btns += '<button id="act-close-reg" class="btn" type="button">参加受付を締め切る</button>';
     }
-    if (!myAssignment && !r.registration_closed && !['completed', 'withdrawn'].includes(r.status)) {
+    if (!myAssignment && !r.registration_closed && !r.expired && !['completed', 'withdrawn'].includes(r.status)) {
       btns += '<button id="act-join" class="btn btn-primary" type="button">参加する</button>';
-    } else if (myAssignment && ['joined', 'changes_requested'].includes(myAssignment.status)) {
+    } else if (myAssignment && !(daily && r.expired) && ['joined', 'changes_requested'].includes(myAssignment.status)) {
       btns += '<button id="act-leave" class="btn" type="button">参加を解除</button>';
     }
   }
@@ -1054,15 +1073,21 @@ function renderDetail() {
 
   // 作業報告フォーム（参加中で未報告/修正依頼のとき）
   if (me && myAssignment && ['joined', 'changes_requested'].includes(myAssignment.status) &&
-      !['withdrawn', 'completed'].includes(r.status) && (!questFacilities.length || unconfirmedFacilities.length)) {
+      !(daily && r.expired) && !['withdrawn', 'completed'].includes(r.status) && (!questFacilities.length || unconfirmedFacilities.length)) {
     $('report-area').innerHTML = `
       <h3>作業報告</h3>
       <form class="form" id="report-form">
+        ${daily ? `<label>取り組んだお題
+          <select id="daily-report-topic" required>
+            <option value="">1つ選択してください</option>
+            ${dailyTopics.map(topic => `<option value="${esc(topic.id)}">${esc(topic.title)}</option>`).join('')}
+          </select>
+        </label>` : ''}
         <label>報告コメント${questFacilities.length ? '（任意）' : ''}
           <textarea id="report-comment" rows="4" ${questFacilities.length ? '' : 'required'} maxlength="2000" placeholder="実施した内容、現地確認の結果など"></textarea>
         </label>
         <div class="changeset-picker">
-          <strong>Changeset（必須、複数選択可）</strong>
+          <strong>Changeset（${r.expires_at ? '任意' : '必須'}、複数選択可）</strong>
           <p class="hint">${r.area ? '対象エリアと重なるあなたの Changeset を取得します。' : 'あなたの最近の Changeset を取得します。'}依頼に関係するものを選んでください。</p>
           <button id="report-fetch-changesets" class="btn btn-small" type="button">Changeset を取得</button>
           <div id="report-changeset-list" aria-live="polite"></div>
@@ -1111,6 +1136,7 @@ function renderDetail() {
     $('report-form').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const body = { comment: $('report-comment').value, changeset_ids: [...selectedChangesets] };
+      if (daily) body.daily_topic_id = $('daily-report-topic').value;
       if (questFacilities.length) {
         const manual = $('quest-changeset-ids').value.trim().split(/[\s,、]+/).filter(Boolean);
         if (manual.some(id => !/^[1-9][0-9]*$/.test(id))) {
@@ -1119,8 +1145,8 @@ function renderDetail() {
         }
         body.changeset_ids = [...new Set([...body.changeset_ids.map(String), ...manual])];
       }
-      if (!body.changeset_ids.length || body.changeset_ids.length > 50) {
-        $('report-error').textContent = 'Changeset を1〜50件選んでください';
+      if ((!r.expires_at && !body.changeset_ids.length) || body.changeset_ids.length > 50) {
+        $('report-error').textContent = r.expires_at ? 'Changeset は50件まで選べます' : 'Changeset を1〜50件選んでください';
         return;
       }
       try {
@@ -1456,6 +1482,89 @@ $('pick-confirm')?.addEventListener('click', () => {
   toast('対象範囲を設定しました');
 });
 
+const QUEST_TEMPLATE_KINDS = { daily: 'デイリー', weekly: 'ウィークリー' };
+
+async function openQuestTemplates() {
+  openPanel(`
+    <h2>定期クエストの設定</h2>
+    <p class="hint">日本時間の毎日0時・毎週月曜0時が周期の境目です。変更は次に発行される依頼に適用されます。</p>
+    <button id="quest-template-back" type="button" class="btn btn-small">クエスト管理に戻る</button>
+    <button id="quest-template-new" type="button" class="btn btn-small">テンプレートを追加</button>
+    <p id="quest-template-status" role="status">読み込み中…</p>
+    <div id="quest-template-items" class="guild-admin-list"></div>`);
+  $('quest-template-back').addEventListener('click', () => openGuildAdmin('quests'));
+  $('quest-template-new').addEventListener('click', () => openQuestTemplateForm());
+  const revision = panelRevision;
+  try {
+    const { items } = await api('/admin/quests/templates');
+    if (revision !== panelRevision) return;
+    const list = $('quest-template-items');
+    $('quest-template-status').textContent = items.length ? '' : 'テンプレートがありません。';
+    list.innerHTML = items.map(item => `
+      <article class="guild-admin-item">
+        <strong>${esc(item.title)}</strong>
+        <p>${esc(QUEST_TEMPLATE_KINDS[item.quest_kind])} · ${esc(item.category)} · ${item.enabled ? '発行する' : '発行しない'}</p>
+        <button type="button" class="btn btn-small" data-template-id="${Number(item.id)}">編集</button>
+      </article>`).join('');
+    list.addEventListener('click', event => {
+      const button = event.target.closest('[data-template-id]');
+      if (button) openQuestTemplateForm(items.find(item => item.id === Number(button.dataset.templateId)));
+    });
+  } catch (error) {
+    if (revision === panelRevision) $('quest-template-status').textContent = error.message;
+  }
+}
+
+function openQuestTemplateForm(template = {}) {
+  openPanel(`
+    <h2>${template.id ? 'テンプレートを編集' : 'テンプレートを追加'}</h2>
+    <button id="quest-template-back" type="button" class="btn btn-small">定期クエストの設定に戻る</button>
+    <form class="form" id="quest-template-form">
+      <label>周期<select name="quest_kind">
+        ${Object.entries(QUEST_TEMPLATE_KINDS).map(([kind, label]) =>
+          `<option value="${kind}"${template.quest_kind === kind ? ' selected' : ''}>${label}</option>`).join('')}
+      </select></label>
+      <label>タイトル<input type="text" name="title" required maxlength="120" value="${esc(template.title || '')}"></label>
+      <label>説明<textarea name="description" required rows="4" maxlength="5000">${esc(template.description || '')}</textarea></label>
+      <label>カテゴリ<select name="category" required>
+        <option value="">選択してください</option>
+        ${state.categories.map(category => `<option value="${esc(category)}"${template.category === category ? ' selected' : ''}>${esc(category)}</option>`).join('')}
+      </select></label>
+      <label>難易度<select name="difficulty"><option value="">未設定</option>
+        ${Object.entries(DIFFICULTIES).map(([difficulty, label]) =>
+          `<option value="${difficulty}"${template.difficulty === difficulty ? ' selected' : ''}>${label}</option>`).join('')}
+      </select></label>
+      <label>報告の確認方法<textarea name="verification_method" required rows="3" maxlength="2000"
+        placeholder="例：調査した場所と確認結果を報告。編集した場合はChangesetも添付。">${esc(template.verification_method || '')}</textarea></label>
+      <label><span><input name="enabled" type="checkbox"${template.enabled ? ' checked' : ''}> 自動発行する</span></label>
+      <p id="quest-template-status" role="status"></p>
+      <button type="submit" class="btn btn-primary">保存する</button>
+    </form>`);
+  $('quest-template-back').addEventListener('click', openQuestTemplates);
+  const form = $('quest-template-form');
+  const revision = panelRevision;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = form.querySelector('[type=submit]');
+    const body = Object.fromEntries(new FormData(form));
+    body.enabled = form.elements.enabled.checked;
+    body.difficulty = body.difficulty || null;
+    button.disabled = true;
+    try {
+      await api('/admin/quests/templates' + (template.id ? '/' + template.id : ''),
+        { method: template.id ? 'PATCH' : 'POST', body });
+      if (revision === panelRevision) {
+        toast('テンプレートを保存しました');
+        openQuestTemplates();
+      }
+    } catch (error) {
+      if (revision === panelRevision) $('quest-template-status').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
 function openGuildAdmin(kind, initialSearch = { q: '', status: '' }) {
   const quests = kind === 'quests';
   const path = '/admin/' + kind;
@@ -1465,6 +1574,7 @@ function openGuildAdmin(kind, initialSearch = { q: '', status: '' }) {
       <button class="btn" id="guild-candidates-admin" type="button">クエスト候補の管理</button>
       <button class="btn" id="guild-scrapbook-admin" type="button">スクラップブックの申請データ</button>
     </div>` : ''}
+    ${quests ? '<button class="btn" id="guild-quest-templates" type="button">定期クエストの設定</button>' : ''}
     <form class="form" id="guild-admin-search">
       <label>${quests ? 'タイトル・説明・依頼者・クエストID' : '表示名・OSMユーザーID'}
         <input name="q" maxlength="120" value="${esc(initialSearch.q)}">
@@ -1481,6 +1591,7 @@ function openGuildAdmin(kind, initialSearch = { q: '', status: '' }) {
     <p id="guild-admin-status" role="status"></p>
     <div id="guild-admin-results" class="guild-admin-list"></div>
     <button class="btn" id="guild-admin-more" type="button" hidden>さらに表示</button>`);
+  $('guild-quest-templates')?.addEventListener('click', openQuestTemplates);
   const form = $('guild-admin-search');
   const status = $('guild-admin-status');
   const results = $('guild-admin-results');
@@ -1514,7 +1625,8 @@ function openGuildAdmin(kind, initialSearch = { q: '', status: '' }) {
       results.insertAdjacentHTML('beforeend', data.items.map((item) => quests
         ? `<article class="guild-admin-item" data-id="${item.id}">
             <strong>#${item.id} ${esc(item.title)}</strong>
-            <p>${esc(STATUS_LABELS[item.status])} · ${esc(item.category)} · ${esc(item.owner_name)}</p>
+            <p>${item.expired ? '期限切れ' : esc(STATUS_LABELS[item.status])} · ${esc(QUEST_KINDS[item.quest_kind])} · ${esc(item.category)} · ${esc(item.owner_name)}</p>
+            <a class="btn btn-small" href="./?request=${Number(item.id)}">詳細・報告の確認</a>
             <button class="btn btn-small" type="button" data-action="edit">編集</button>
             <button class="btn btn-small btn-danger" type="button" data-action="delete">削除</button>
           </article>`
@@ -1717,11 +1829,26 @@ for (const field of ['status', 'board-status', 'category', 'kind', 'prefecture']
 
 $('filter-keyword')?.addEventListener('input', () => loadRequests({ debounce: true }));
 
+async function loadDailyQuest() {
+  const section = $('board-daily-quest');
+  if (!section) return;
+  try {
+    const { request } = await api('/daily-quest');
+    section.hidden = !request;
+    if (!request) return;
+    $('board-daily-topics').innerHTML = request.daily_topics.map(topic => `<li>${esc(topic.title)}</li>`).join('');
+    $('board-daily-open').onclick = () => openDetail(request.id);
+  } catch {
+    section.hidden = true;
+  }
+}
+
 function setGuildRoom(room, targetArea = null) {
   if (room === state.room && !targetArea) return;
   const cached = roomCache.get(state.room);
   if (cached) cached.scroll = document.querySelector('.sidebar').scrollTop;
   state.room = room;
+  if (room === 'board') loadDailyQuest();
   document.body.classList.toggle('guild-map-mode', room === 'map');
   document.body.classList.toggle('guild-board-mode', room === 'board');
   $('nav-map').setAttribute('aria-pressed', String(room === 'map'));
@@ -1772,7 +1899,10 @@ if (document.querySelector?.('.guild-nav')) {
   });
 }
 
-if (document.querySelector?.('.guild-nav')) loadRequests();
+if (document.querySelector?.('.guild-nav')) {
+  loadRequests();
+  loadDailyQuest();
+}
 loadMe().then(() => {
   const search = window.location?.search;
   if (!search) return;

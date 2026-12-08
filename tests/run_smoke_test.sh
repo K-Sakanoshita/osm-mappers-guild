@@ -13,7 +13,7 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$test_dir/www/api" "$test_dir/sessions"
-cp -R api/index.php api/submission-handlers.php api/request-regions.php api/region-data "$test_dir/www/api/"
+cp -R api/index.php api/submission-handlers.php api/request-regions.php api/recurring-quests.php api/daily-quest-topics.json api/region-data "$test_dir/www/api/"
 # Replace only the upstream transport in the temporary API copy. The tests
 # exercise the result validation and transitions without depending on OSM.
 sed -i 's/\[\$code, \$data\] = http_get_json("https:\/\/api.openstreetmap.org\/api\/0.6\/\$type\/\$id.json");/[$code, $data] = match ($id) { 1, 9007199254740993 => [200, ["elements" => [["type" => $type, "id" => $id]]]], 2 => [410, []], default => [503, []] };/' "$test_dir/www/api/submission-handlers.php"
@@ -22,6 +22,7 @@ if ! grep -Fq 'match ($id)' "$test_dir/www/api/submission-handlers.php"; then
     exit 1
 fi
 sed -i '/curl_init("https:\/\/api.openstreetmap.org\/api\/0.6\/changeset\/\$id\/download")/i\    return match ($id) { 9 => \x27<osmChange><delete><node id="2" version="2"/></delete></osmChange>\x27, 10 => \x27<osmChange><create><node id="1" version="1"/><way id="9007199254740993" version="1"/></create></osmChange>\x27, default => \x27<osmChange/>\x27 };' "$test_dir/www/api/submission-handlers.php"
+sed -i 's/generate_recurring_quests($db, new DateTimeImmutable())/generate_recurring_quests($db, new DateTimeImmutable($argv[2] ?? "now"))/' "$test_dir/www/api/index.php"
 cat > "$test_dir/www/api/config.php" <<'PHP'
 <?php
 return [

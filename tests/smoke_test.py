@@ -3,6 +3,7 @@
 import json, sys, urllib.request, urllib.error, http.cookiejar
 from urllib.parse import urlencode
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
 import sqlite3
 import subprocess
 
@@ -1070,6 +1071,118 @@ with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
           and db.execute("SELECT action FROM submission_events WHERE submission_id = ? ORDER BY id DESC LIMIT 1",
                          (record_id,)).fetchone() == ("delete_record",))
 
+# --- Recurring settings, issuance, expiry, individual achievement, board archive.
+template_url = "/admin/quests/templates"
+template = {"quest_kind": "daily", "title": "Recurring park survey", "description": "Check the park",
+            "category": "公園・緑地", "difficulty": "beginner", "verification_method": "Report what you found",
+            "enabled": True}
+check("recurring: settings require admin and CSRF",
+      call(anon, "GET", template_url)[0] == 401 and call(C, "GET", template_url)[0] == 403
+      and call(A, "POST", template_url, template)[0] == 403)
+s, d = call(A, "POST", template_url, template, csrfA)
+check("recurring: admin can create a daily template", s == 201, d)
+daily_template_id = d["id"]
+s, d = call(A, "POST", template_url, dict(template, quest_kind="weekly", title="Weekly park survey"), csrfA)
+check("recurring: admin can create a weekly template", s == 201, d)
+weekly_template_id = d["id"]
+s, d = call(A, "GET", template_url)
+check("recurring: both templates are listed", s == 200 and len(d["items"]) == 2
+      and all(row["enabled"] for row in d["items"]), d)
+check("recurring: invalid period is rejected",
+      call(A, "POST", template_url, dict(template, quest_kind="monthly"), csrfA)[0] == 400)
+s, d = call(A, "POST", template_url, dict(template, title="Disabled survey", enabled=False), csrfA)
+check("recurring: disabled template saved", s == 201, d)
+
+cli = ["php", str(TEST_DIR / "www/api/index.php"), "generate-recurring"]
+def generate_recurring_cli(clock=None):
+    return subprocess.run(cli + ([clock] if clock else []), capture_output=True, text=True, check=True).stdout.strip()
+
+clock = datetime.now(timezone.utc)
+today = clock.isoformat()
+next_day = (clock + timedelta(days=1)).isoformat()
+check("recurring: emits one shared daily and one weekly, with no duplicate on rerun",
+      generate_recurring_cli(today) == "Generated quests: 2" and generate_recurring_cli(today) == "Generated quests: 0")
+s, d = call(anon, "GET", "/daily-quest")
+daily = d["request"]
+topics = daily["daily_topics"]
+check("daily: shared public listing contains three different categories",
+      s == 200 and daily["quest_kind"] == "daily" and daily["owner_osm_id"] == 0
+      and len(topics) == len({topic["category"] for topic in topics}) == 3, d)
+daily_id = daily["id"]
+daily_url = f"/requests/{daily_id}"
+check("daily: only one shared quest on the board",
+      [row["id"] for row in call(anon, "GET", "/requests?" + urlencode({"board": 1, "quest_kind": "daily", "q": daily["title"]}))[1]["requests"]] == [daily_id])
+check("daily: three independent participants can join",
+      call(C, "POST", daily_url + "/join", {}, csrfC)[0] == 200
+      and call(D, "POST", daily_url + "/join", {}, csrfD)[0] == 200
+      and call(A, "POST", daily_url + "/join", {}, csrfA)[0] == 200)
+report = {"comment": "Equipment checked. No edits needed."}
+check("daily: missing or foreign choice cannot be reported",
+      call(C, "POST", daily_url + "/report", report, csrfC)[0] == 400
+      and call(C, "POST", daily_url + "/report", dict(report, daily_topic_id="fake"), csrfC)[0] == 400)
+report["daily_topic_id"] = topics[0]["id"]
+check("daily: one survey-only report is accepted, duplicate is rejected",
+      call(C, "POST", daily_url + "/report", report, csrfC)[0] == 200
+      and call(C, "POST", daily_url + "/report", dict(report, daily_topic_id=topics[1]["id"]), csrfC)[0] == 409)
+check("daily: another participant can report a different topic",
+      call(A, "POST", daily_url + "/report", dict(report, daily_topic_id=topics[1]["id"]), csrfA)[0] == 200)
+d = call(A, "GET", daily_url)[1]
+reported = next(row for row in d["assignments"] if row["user_osm_id"] == 3003)
+check("daily: selection is persisted and manual review is unavailable",
+      reported["daily_topic_id"] == topics[0]["id"] and reported["status"] == "reported" and not d["can_review"]
+      and call(A, "POST", daily_url + "/review", {"assignment_id": reported["id"], "action": "approve"}, csrfA)[0] == 403)
+check("daily: editing templates leaves today's choices fixed",
+      call(A, "PATCH", f"{template_url}/{daily_template_id}", dict(template, title="New title", enabled=False), csrfA)[0] == 200
+      and call(anon, "GET", daily_url)[1]["request"]["daily_topics"] == topics)
+s, d = call(anon, "GET", "/requests?board=1&quest_kind=weekly&q=Weekly+park+survey")
+weekly_id = d["requests"][0]["id"]
+check("recurring: a weekly occurrence removed by an administrator is not regenerated",
+      call(A, "DELETE", f"/admin/quests/{weekly_id}", csrf=csrfA)[0] == 200
+      and generate_recurring_cli(today) == "Generated quests: 0")
+with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
+    db.execute("UPDATE requests SET expires_at='2000-01-01 00:00:00' WHERE id=?", (daily_id,))
+check("daily: deadline blocks new participants and late reports before cron runs",
+      call(anon, "GET", "/requests?" + urlencode({"board": 1, "quest_kind": "daily", "q": daily["title"]}))[1]["requests"] == []
+      and call(B, "POST", daily_url + "/join", {}, csrfB)[0] == 409
+      and call(D, "POST", daily_url + "/report", report, csrfD)[0] == 409)
+generate_recurring_cli(next_day)
+check("daily: re-running cron on the next day emits nothing", generate_recurring_cli(next_day) == "Generated quests: 0")
+d = call(anon, "GET", daily_url)[1]
+check("daily: cron completes only the reported participants and records one event each",
+      {row["user_osm_id"]: row["status"] for row in d["assignments"]} == {1001: "approved", 3003: "approved", 4004: "joined"}
+      and sum(event["event_type"] == "daily_complete" for event in d["events"]) == 2, d)
+s, d = call(C, "GET", "/requests?participating=me&assignment_status=approved&quest_kind=daily")
+check("daily: achievement remains in personal records after expiry",
+      s == 200 and [row["id"] for row in d["requests"]] == [daily_id] and d["requests"][0]["expired"], d)
+with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
+    next_id, choices_json = db.execute("SELECT request_id, topics FROM daily_quest_days ORDER BY period_key DESC LIMIT 1").fetchone()
+check("daily: next day rotates to three unused topics",
+      len(json.loads(choices_json)) == 3 and not {topic["id"] for topic in topics} & {topic["id"] for topic in json.loads(choices_json)})
+check("daily: deletion prevents same-day re-issuance",
+      call(A, "DELETE", f"/admin/quests/{next_id}", csrf=csrfA)[0] == 200
+      and generate_recurring_cli(next_day) == "Generated quests: 0")
+
+period_check = subprocess.check_output(["php", "-r",
+    'require $argv[1]; foreach (["2026-12-06T14:59:59Z","2026-12-06T15:00:00Z"] as $clock) {'
+    'echo json_encode(recurring_quest_period("weekly", new DateTimeImmutable($clock))), PHP_EOL;}',
+    str(TEST_DIR / "www/api/recurring-quests.php")], text=True).splitlines()
+check("recurring: weekly boundary is Monday midnight JST",
+      [json.loads(line) for line in period_check] ==
+      [["weekly:2026-11-30", "2026-12-06 15:00:00"], ["weekly:2026-12-07", "2026-12-13 15:00:00"]])
+
+archive_ids = []
+for name in ["Board completed old", "Board completed recent"]:
+    s, d = call(A, "POST", "/requests", {"title": name, "description": "Archive fixture", "category": "建物"}, csrfA)
+    archive_ids.append(d["request"]["id"])
+    check(f"archive: mark {name} complete", call(A, "POST", f"/requests/{archive_ids[-1]}/complete", {}, csrfA)[0] == 200)
+with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
+    db.execute("UPDATE review_events SET created_at='2000-01-01 00:00:00' WHERE request_id=? AND event_type='complete'", (archive_ids[0],))
+s, d = call(anon, "GET", "/requests?board=1&status=completed&q=Board+completed&limit=1")
+check("archive: board only returns completions within seven days, independent of updated_at",
+      s == 200 and [row["id"] for row in d["requests"]] == [archive_ids[1]] and d["next_cursor"] is None, d)
+check("archive: older completed requests remain available by ID and owner search",
+      call(anon, "GET", f"/requests/{archive_ids[0]}")[0] == 200
+      and len(call(A, "GET", "/requests?owner=me&status=completed&q=Board+completed")[1]["requests"]) == 2)
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
