@@ -35,7 +35,7 @@ const DIFFICULTY_FACTORS = {
   expert_knowledge: '専門知識が必要',
 };
 const EVENT_LABELS = {
-  create: '依頼を投稿',
+  create: '依頼を掲示する',
   edit: '依頼を編集',
   withdraw: '依頼を取り下げ',
   join: '参加表明',
@@ -1190,7 +1190,7 @@ function openForm(existing, adminSearch = null) {
   state.pick.active = false;
 
   openPanel(`
-    <h2>${existing ? '依頼を編集' : '依頼を投稿'}</h2>
+    <h2>${existing ? '依頼を編集' : '依頼を掲示する'}</h2>
     ${adminSearch ? '<button class="btn btn-small" id="back-to-quest-admin" type="button">クエスト管理に戻る</button>' : ''}
     <form class="form" id="request-form">
       <input id="f-area-mode" type="hidden" value="${worldwide ? 'worldwide' : 'area'}">
