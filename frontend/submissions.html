@@ -3,19 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<base target="_top">
 <title>クエスト候補の管理 | OSMマッパーズギルド</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
-<link rel="stylesheet" href="./style.css?v=20261207-1">
+<link rel="stylesheet" href="./style.css?v=20261208-3">
 <script defer src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script defer src="./config.js"></script>
-<script defer src="./submissions.js?v=20261203-5"></script>
+<script defer src="./submissions.js?v=20261209-1"></script>
 </head>
 <body>
-<header class="app-header">
+<header class="app-header" id="submission-page-header">
   <div class="brand guild-brand"><img src="./art/guild-crest.svg" width="34" height="38" alt=""><h1>クエスト候補の管理</h1></div>
   <a href="./">ギルドホールに戻る</a>
 </header>
 <main class="submission-review">
+  <h2 id="submission-embedded-heading" hidden>クエスト候補の管理</h2>
   <p id="message" role="status" aria-live="polite"></p>
   <section id="queue" hidden>
     <label>状態
@@ -48,6 +50,7 @@
   <section id="record" hidden>
     <h2 id="record-title"></h2>
     <p id="record-meta"></p>
+    <dl id="record-identifiers" hidden></dl>
     <p><a id="linked-request" hidden></a></p>
     <h3>近くの候補と比較</h3>
     <p>保存済みの位置から約300 m以内の候補を、近い順に最大20件表示します。</p>
@@ -75,6 +78,12 @@
         <label>タグ候補（JSON） <textarea name="tags" rows="4" required></textarea></label>
         <label>情報源・確認情報（非公開） <textarea name="source_info" maxlength="2000" rows="4" required></textarea></label>
       </fieldset>
+      <div id="record-actions" hidden>
+        <button class="btn btn-primary" name="action" value="edit_record">変更を保存</button>
+        <button class="btn btn-danger" name="action" value="delete_record" formnovalidate>申請データを削除</button>
+        <p>公開済みのクエストと確定済みの OSM 対応は、申請データとは別に管理されます。</p>
+        <p id="record-action-message" role="status"></p>
+      </div>
       <fieldset id="resolution">
         <legend id="review-heading">候補の確認</legend>
         <p id="review-guidance">情報源の利用許諾と現地確認、既存地物との重複を確認してください。クエストを作成すると施設名、位置、タグ候補が依頼として公開されます。</p>

@@ -49,6 +49,7 @@ const WORLDWIDE_LABEL = '場所を指定しない（世界中）';
 const state = {
   me: null,
   csrf: '',
+  submissionAdmin: false,
   categories: [],
   requests: [],
   room: 'board',
@@ -88,7 +89,9 @@ async function api(path, opts = {}) {
   let data = null;
   try { data = await res.json(); } catch { /* ignore */ }
   if (!res.ok) {
-    throw new Error((data && data.error) || ('HTTP ' + res.status));
+    const error = new Error((data && data.error) || ('HTTP ' + res.status));
+    error.status = res.status;
+    throw error;
   }
   return data;
 }
@@ -1177,6 +1180,100 @@ function updateAreaBox() {
   formAreaPreview = createAreaPreview($('form-area-map'), $('form-area-status'), area, bounds, camera);
 }
 
+function bindScrapbookCandidates(form) {
+  const picker = $('scrapbook-candidates');
+  if (!picker) return null;
+  const list = $('scrapbook-options');
+  const more = $('scrapbook-more');
+  const status = $('scrapbook-status');
+  const area = $('request-area-box');
+  const automaticArea = $('scrapbook-area');
+  const selected = new Map();
+  let cursor = null;
+  let loading = false;
+  let loaded = false;
+  let revision = 0;
+
+  function syncSelection() {
+    area.hidden = selected.size > 0;
+    automaticArea.hidden = !selected.size;
+    automaticArea.textContent = selected.size
+      ? `${selected.size}件を選択中。対象エリアは候補の位置から設定されます。` : '';
+    if (selected.size) closeFormAreaPreview();
+    else updateAreaBox();
+  }
+
+  async function load(reset = false) {
+    if (loading && !reset) return;
+    const request = ++revision;
+    loading = true;
+    more.hidden = true;
+    status.textContent = '候補を読み込んでいます…';
+    const params = new URLSearchParams({ status: 'pending', source_app: 'machi-scrapbook' });
+    if (cursor) params.set('before', cursor);
+    try {
+      const data = await api('/admin/submissions?' + params);
+      if (request !== revision || !picker.isConnected) return;
+      loaded = true;
+      cursor = data.next_before;
+      for (const row of data.submissions) {
+        const label = document.createElement('label');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        const caption = document.createElement('span');
+        caption.textContent = `#${row.id} ${row.name}（${row.latitude.toFixed(5)}, ${row.longitude.toFixed(5)}）`;
+        label.append(checkbox, caption);
+        list.append(label);
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked && selected.size >= 50) {
+            checkbox.checked = false;
+            status.textContent = '選択できる候補は50件までです';
+            return;
+          }
+          if (checkbox.checked) {
+            selected.set(row.id, { id: row.id, version: row.version });
+            if (!$('f-title').value.trim()) $('f-title').value = row.name;
+            if (!$('f-description').value.trim()) {
+              $('f-description').value = '対象施設の情報と既存のOSM地物を確認し、必要に応じて更新してください。';
+            }
+            if (!form.querySelector('[name="category"]:checked')) {
+              const facility = [...form.querySelectorAll('[name="category"]')].find(input => input.value === '店舗・施設');
+              if (facility) facility.checked = true;
+            }
+          } else {
+            selected.delete(row.id);
+          }
+          syncSelection();
+        });
+      }
+      status.textContent = list.childElementCount ? '' : '審査待ちの候補はありません';
+      more.textContent = 'さらに読み込む';
+      more.hidden = !cursor;
+    } catch (error) {
+      if (request !== revision || !picker.isConnected) return;
+      status.textContent = error.message;
+      more.textContent = '再試行';
+      more.hidden = false;
+    } finally {
+      if (request === revision) loading = false;
+    }
+  }
+
+  picker.addEventListener('toggle', () => { if (picker.open && !loaded) load(); });
+  more.addEventListener('click', () => load());
+  return {
+    selected,
+    refresh() {
+      selected.clear();
+      list.replaceChildren();
+      cursor = null;
+      loaded = false;
+      syncSelection();
+      return load(true);
+    },
+  };
+}
+
 function openForm(existing, adminSearch = null) {
   if (!state.me) {
     toast('ログインが必要です');
@@ -1193,8 +1290,16 @@ function openForm(existing, adminSearch = null) {
     <h2>${existing ? '依頼を編集' : '依頼を掲示する'}</h2>
     ${adminSearch ? '<button class="btn btn-small" id="back-to-quest-admin" type="button">クエスト管理に戻る</button>' : ''}
     <form class="form" id="request-form">
+      ${!existing && state.submissionAdmin ? `<details id="scrapbook-candidates">
+        <summary>まちのスクラップブックから届いた候補を選ぶ</summary>
+        <p class="hint">選んだ候補の施設名・位置・タグ候補をまとめて掲示します。</p>
+        <div id="scrapbook-options" class="scrapbook-options" role="group" aria-label="審査待ちの候補"></div>
+        <p id="scrapbook-status" class="hint" role="status"></p>
+        <button class="btn btn-small" id="scrapbook-more" type="button" hidden>さらに読み込む</button>
+      </details>
+      <p id="scrapbook-area" class="hint" role="status" hidden></p>` : ''}
       <input id="f-area-mode" type="hidden" value="${worldwide ? 'worldwide' : 'area'}">
-      <div class="area-box">
+      <div id="request-area-box" class="area-box">
         <strong>対象エリア</strong>
         <p id="form-area-summary" class="hint"></p>
         <div class="form-area-map-panel">
@@ -1242,7 +1347,7 @@ function openForm(existing, adminSearch = null) {
         <span class="hint">金銭・物品・交通費負担などを自由に記載できます。受け渡しは当事者間で行い、ギルドは決済・支払い保証・仲介を行いません。</span>
       </label>
       <p class="error-text" id="form-error"></p>
-      <button class="btn btn-primary" type="submit">${existing ? '保存する' : '投稿する'}</button>
+      <button class="btn btn-primary" type="submit">${existing ? '保存する' : '掲示する'}</button>
     </form>`);
   updateAreaBox();
   drawPick();
@@ -1279,9 +1384,15 @@ function openForm(existing, adminSearch = null) {
     if (pickWorldwide) $('pick-worldwide').focus();
     else map.getCanvas().focus();
   });
-  $('request-form').addEventListener('submit', async (ev) => {
+  const form = $('request-form');
+  const candidates = bindScrapbookCandidates(form);
+  const submit = form.querySelector('[type="submit"]');
+  const error = $('form-error');
+  form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const needsArea = areaMode.value === 'area';
+    if (submit.disabled) return;
+    const submissions = candidates ? [...candidates.selected.values()] : [];
+    const needsArea = !submissions.length && areaMode.value === 'area';
     const area = needsArea ? pickedArea() : null;
     if (needsArea && !area) {
       $('form-error').textContent = '対象エリアを設定してください';
@@ -1297,8 +1408,17 @@ function openForm(existing, adminSearch = null) {
       reward_text: $('f-reward').value.trim() === '' ? null : $('f-reward').value,
       area,
     };
+    submit.disabled = true;
+    error.textContent = '';
     try {
-      if (state.editingId) {
+      if (submissions.length) {
+        delete payload.area;
+        const res = await api('/admin/submissions/quest', {
+          method: 'POST', body: { ...payload, submissions },
+        });
+        toast('掲示しました');
+        if (form.isConnected) await openDetail(res.request_id);
+      } else if (state.editingId) {
         await api('/requests/' + state.editingId, { method: 'PATCH', body: payload });
         toast('保存しました');
         const id = state.editingId;
@@ -1307,12 +1427,20 @@ function openForm(existing, adminSearch = null) {
         else await openDetail(id);
       } else {
         const res = await api('/requests', { method: 'POST', body: payload });
-        toast('投稿しました');
+        toast('掲示しました');
         await openDetail(res.request.id);
       }
       loadRequests();
     } catch (e) {
-      $('form-error').textContent = e.message;
+      if (!form.isConnected) return;
+      if (submissions.length && e.status === 409) {
+        error.textContent = '候補の状態が変わりました。候補を選び直してください。';
+        await candidates.refresh();
+      } else {
+        error.textContent = e.message;
+      }
+    } finally {
+      submit.disabled = false;
     }
   });
 }
@@ -1333,6 +1461,10 @@ function openGuildAdmin(kind, initialSearch = { q: '', status: '' }) {
   const path = '/admin/' + kind;
   openPanel(`
     <h2>${quests ? 'クエスト管理' : 'マッパー管理'}</h2>
+    ${quests ? `<div class="actions">
+      <button class="btn" id="guild-candidates-admin" type="button">クエスト候補の管理</button>
+      <button class="btn" id="guild-scrapbook-admin" type="button">スクラップブックの申請データ</button>
+    </div>` : ''}
     <form class="form" id="guild-admin-search">
       <label>${quests ? 'タイトル・説明・依頼者・クエストID' : '表示名・OSMユーザーID'}
         <input name="q" maxlength="120" value="${esc(initialSearch.q)}">
@@ -1356,6 +1488,18 @@ function openGuildAdmin(kind, initialSearch = { q: '', status: '' }) {
   let search = initialSearch;
   let nextBefore = null;
   let revision = 0;
+
+  function openSubmissionAdmin(records) {
+    const label = records ? 'スクラップブックの申請データ' : 'クエスト候補の管理';
+    openPanel(`
+      <h2>クエスト管理</h2>
+      <button class="btn btn-small" id="guild-candidates-back" type="button">クエスト一覧に戻る</button>
+      <iframe class="guild-candidates-frame" src="./submissions.html?embed=1${records ? '&mode=records' : ''}" title="${label}"></iframe>`);
+    $('guild-candidates-back').addEventListener('click', () => openGuildAdmin('quests', search));
+    $('guild-candidates-back').focus();
+  }
+  $('guild-candidates-admin')?.addEventListener('click', () => openSubmissionAdmin(false));
+  $('guild-scrapbook-admin')?.addEventListener('click', () => openSubmissionAdmin(true));
 
   async function load(append = false) {
     const version = ++revision;
@@ -1444,11 +1588,7 @@ async function loadMe() {
     if ($('guild-admin-nav')) $('guild-admin-nav').hidden = !data.submission_admin;
     const adminHeading = $('guild-admin-heading');
     if (adminHeading) adminHeading.hidden = !data.submission_admin;
-    const submissions = $('btn-submissions');
-    if (submissions) {
-      submissions.hidden = !data.submission_admin;
-      submissions.onclick = () => { location.href = './submissions.html'; };
-    }
+    state.submissionAdmin = !!data.submission_admin;
     const mappings = $('btn-mappings');
     if (mappings) {
       mappings.hidden = !data.submission_admin;
@@ -1531,8 +1671,7 @@ async function logout() {
     await api('/auth/logout', { method: 'POST', body: {} });
     state.me = null;
     if ($('guild-admin-nav')) $('guild-admin-nav').hidden = true;
-    const submissions = $('btn-submissions');
-    if (submissions) submissions.hidden = true;
+    state.submissionAdmin = false;
     if ($('guild-admin-heading')) $('guild-admin-heading').hidden = true;
     if ($('btn-mappings')) $('btn-mappings').hidden = true;
     roomCache.clear();

@@ -1,6 +1,22 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
+const pageParams = new URLSearchParams(location.search);
+const recordMode = pageParams.get('mode') === 'records';
+if (recordMode) {
+  const title = 'スクラップブックの申請データ';
+  $('submission-page-header').querySelector('h1').textContent = title;
+  $('submission-embedded-heading').textContent = title;
+  document.title = title + ' | OSMマッパーズギルド';
+  $('status').prepend(new Option('すべての状態', '', true, true));
+  $('status').add(new Option('承認済み', 'approved'));
+  $('status').add(new Option('確認済み', 'completed'));
+  $('quest-editor').hidden = true;
+}
+if (window.parent !== window && pageParams.get('embed') === '1') {
+  $('submission-page-header').hidden = true;
+  $('submission-embedded-heading').hidden = false;
+}
 const base = window.GUILD_CONFIG?.apiBase || '/api/index.php';
 const endpoint = '/admin/submissions';
 const labels = {
@@ -10,6 +26,7 @@ const labels = {
 };
 const actions = {
   submit: '申請', resubmit: '再提出', cancel: '取消', edit: '施設情報を修正',
+  edit_record: '申請データを修正', delete_record: '申請データを削除',
   quest: 'クエストに追加', approve: '承認・依頼を公開', return: '差戻し', reject: '却下', complete: 'OSM地物を確認',
 };
 const form = $('review-form');
@@ -92,6 +109,7 @@ function addQueueRow(row) {
     link.textContent = 'クエスト #' + row.request_id + ' を開く';
     li.append(' ', link);
   }
+  if (recordMode) return;
   if (row.status !== 'pending') {
     selection.delete(row.id);
     return;
@@ -151,6 +169,7 @@ $('quest-form').addEventListener('submit', async event => {
 async function showList(more = false) {
   const revision = ++listRevision;
   const params = new URLSearchParams();
+  if (recordMode) params.set('source_app', 'machi-scrapbook');
   if ($('status').value) params.set('status', $('status').value);
   if (more && nextBefore) params.set('before', nextBefore);
   $('more').hidden = true;
@@ -290,13 +309,33 @@ async function showRecord(id, scroll = false) {
   $('linked-request').textContent = 'マッピング依頼 #' + row.request_id;
   for (const name of ['name', 'latitude', 'longitude', 'source_info']) fields[name].value = row[name];
   fields.tags.value = JSON.stringify(row.tags, null, 2);
-  $('facility').disabled = row.status !== 'pending';
+  $('facility').disabled = !recordMode && row.status !== 'pending';
+  $('record-actions').hidden = !recordMode;
+  $('record-action-message').textContent = '';
+  const identifiers = $('record-identifiers');
+  identifiers.hidden = !recordMode;
+  if (recordMode) {
+    identifiers.replaceChildren();
+    const values = {
+      '外部ID': row.external_id, '送信アカウント': row.user_id ?? '匿名',
+      '受付日時': row.created_at, '更新日時': row.updated_at,
+      '確認された OSM 地物': row.osm_id ? `${row.osm_type}/${row.osm_id}` : null,
+      'Changeset ID': row.changeset_id, '確認メモ': row.review_comment,
+    };
+    for (const [label, value] of Object.entries(values)) {
+      const term = document.createElement('dt');
+      const info = document.createElement('dd');
+      term.textContent = label;
+      info.textContent = value ?? '—';
+      identifiers.append(term, info);
+    }
+  }
   $('review-actions').hidden = row.status !== 'pending';
   $('review-guidance').hidden = row.status !== 'pending';
   $('review-heading').textContent = row.status === 'approved' ? 'OSM での結果確認' : '候補の確認';
   $('review-comment-label').textContent = row.user_id == null ? '確認メモ（管理者のみ）' : '確認メモ（送信者にも表示）';
   $('return-submission').hidden = row.user_id == null;
-  $('resolution').hidden = row.status !== 'pending';
+  $('resolution').hidden = recordMode || row.status !== 'pending';
   const comparison = [row, ...data.nearby];
   $('comparison-empty').hidden = comparison.length > 1;
   comparisonTable(comparison);
@@ -320,28 +359,39 @@ form.addEventListener('submit', async event => {
   const { id, version } = current;
   const action = event.submitter.value;
   const body = { action, version };
-  if (fields.comment.value.trim()) body.comment = fields.comment.value.trim();
-  if (['approve', 'edit'].includes(action)) {
+  if (!recordMode && fields.comment.value.trim()) body.comment = fields.comment.value.trim();
+  const showMessage = recordMode ? message => { $('record-action-message').textContent = message; } : notice;
+  if (['approve', 'edit', 'edit_record'].includes(action)) {
     try {
       body.tags = JSON.parse(fields.tags.value);
     } catch {
-      notice('タグ候補をJSON形式で入力してください');
+      showMessage('タグ候補をJSON形式で入力してください');
       return;
     }
     for (const name of ['name', 'source_info']) body[name] = fields[name].value;
     for (const name of ['latitude', 'longitude']) body[name] = Number(fields[name].value);
   }
   if (action === 'approve' && !confirm('施設名、位置、タグ候補をマッピング依頼として公開しますか？')) return;
+  if (action === 'delete_record' && !confirm(`「${current.name}」の申請データを削除しますか？ 削除は元に戻せません。`)) return;
   ++detailRevision;
   saving = true;
   event.submitter.disabled = true;
   try {
     await api(endpoint + '/' + id, body);
     selection.delete(id);
-    notice(actions[action] + 'を記録しました');
-    await Promise.all([showRecord(id), showList()]);
+    if (action === 'delete_record') {
+      current = null;
+      form.reset();
+      $('record').hidden = true;
+      await showList();
+      notice('申請データを削除しました');
+      $('message').scrollIntoView({ block: 'start' });
+    } else {
+      await Promise.all([showRecord(id), showList()]);
+      showMessage(recordMode ? '変更を保存しました' : actions[action] + 'を記録しました');
+    }
   } catch (error) {
-    notice(error.message);
+    (current ? showMessage : notice)(error.message);
   } finally {
     saving = false;
     event.submitter.disabled = false;

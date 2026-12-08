@@ -703,7 +703,8 @@ second_id = d["submission_id"]
 s, d = call(A, "GET", f"/admin/submissions/{first_id}")
 check("intake: admin can review an anonymous record", s == 200 and d["submission"]["user_id"] is None, d)
 quest = {"title": "施設をまとめて確認", "description": "現地情報を確認してください",
-         "category": "店舗・施設", "submissions": [{"id": first_id, "version": 1}, {"id": second_id, "version": 1}]}
+         "category": "店舗・施設", "difficulty": "beginner", "difficulty_factors": ["field_survey"],
+         "reward_text": "交通費実費", "submissions": [{"id": first_id, "version": 1}, {"id": second_id, "version": 1}]}
 quest_path = "/admin/submissions/quest"
 check("quest: admin and CSRF required", call(B, "POST", quest_path, quest, csrfB)[0] == 403
       and call(A, "POST", quest_path, quest)[0] == 403)
@@ -728,6 +729,8 @@ for item in quest["submissions"]:
 s, d = call(anon, "GET", f"/requests/{quest_id}")
 check("quest: published location and tags only", s == 200 and d["request"]["title"] == quest["title"]
       and d["request"]["description"].count("タグ候補") == 2 and "非公開の現地確認" not in d["request"]["description"], d)
+check("quest: preserves optional request fields", d["request"]["difficulty"] == "beginner"
+      and d["request"]["difficulty_factors"] == ["field_survey"] and d["request"]["reward_text"] == "交通費実費", d)
 check("quest: retry does not create another request", call(A, "POST", quest_path, quest, csrfA)[0] == 409)
 
 # --- 管理者の近隣比較
@@ -776,6 +779,14 @@ third_id = intake(external_id="third")[1]["submission_id"]
 check("resolve: distinct object can be confirmed", call(A, "PATCH", f"/admin/submissions/{third_id}",
       dict(result, osm_type="way", osm_id="9007199254740993", action="complete", version=1), csrfA)[0] == 200)
 other_id = intake(source_app="other-app", external_id="anonymous-0")[1]["submission_id"]
+picker_path = "/admin/submissions?status=pending&source_app=machi-scrapbook"
+s, d = call(A, "GET", picker_path)
+check("quest picker: only pending Scrapbook candidates",
+      s == 200 and center_id in {row["id"] for row in d["submissions"]}
+      and not {other_id, first_id, second_id} & {row["id"] for row in d["submissions"]}
+      and all(row["status"] == "pending" and row["source_app"] == "machi-scrapbook" for row in d["submissions"]), d)
+check("quest picker: requires administrator and validates source filter",
+      call(B, "GET", picker_path)[0] == 403 and call(A, "GET", "/admin/submissions?source_app[]=bad")[0] == 400)
 check("resolve: confirm same external ID in different app", call(A, "PATCH", f"/admin/submissions/{other_id}",
       dict(result, osm_type="relation", action="complete", version=1), csrfA)[0] == 200)
 
@@ -1019,6 +1030,46 @@ with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
                                for row in linked)
           and not db.execute("SELECT 1 FROM assignments WHERE request_id = ?", (quest_id,)).fetchone()
           and db.execute("SELECT COUNT(*) FROM submission_mappings").fetchone() == mapping_count)
+
+# --- Full Scrapbook record management
+record_id = intake(external_id="record-management")[1]["submission_id"]
+record_url = f"/admin/submissions/{record_id}"
+record_quest = dict(quest, title="Published copy", submissions=[{"id": record_id, "version": 1}])
+s, created = call(A, "POST", quest_path, record_quest, csrfA)
+check("scrapbook records: setup linked, approved record", s == 201, created)
+record_request_url = f"/requests/{created['request_id']}"
+edit = {**facility, "action": "edit_record", "name": "Corrected source", "version": 2}
+check("scrapbook records: mutation requires admin and CSRF",
+      call(C, "PATCH", record_url, edit, csrfC)[0] == 403 and call(A, "PATCH", record_url, edit)[0] == 403)
+check("scrapbook records: other apps cannot be edited",
+      call(A, "PATCH", f"/admin/submissions/{other_id}", edit, csrfA)[0] == 404)
+check("scrapbook records: stale edits are rejected",
+      call(A, "PATCH", record_url, dict(edit, version=1), csrfA)[0] == 409)
+check("scrapbook records: edit approved record", call(A, "PATCH", record_url, edit, csrfA)[0] == 200)
+row = call(A, "GET", record_url)[1]["submission"]
+check("scrapbook records: edit preserves approval and linked quest",
+      row["name"] == edit["name"] and row["status"] == "approved" and row["request_id"] == created["request_id"])
+remove = {"action": "delete_record", "version": row["version"]}
+check("scrapbook records: stale deletion is rejected",
+      call(A, "PATCH", record_url, dict(remove, version=1), csrfA)[0] == 409)
+check("scrapbook records: deletion removes record while preserving the quest and intake receipt",
+      call(A, "PATCH", record_url, remove, csrfA)[0] == 200 and call(A, "GET", record_url)[0] == 404
+      and record_id not in {item["id"] for item in call(A, "GET", "/admin/submissions?source_app=machi-scrapbook")[1]["submissions"]}
+      and call(anon, "GET", record_request_url)[1]["request"]["title"] == "Published copy"
+      and intake(external_id="record-management") == (200, {"submission_id": record_id}))
+before = resolve(["third"])
+s, d = call(A, "GET", f"/admin/submissions/{third_id}")
+check("scrapbook records: delete completed record without invalidating issued OSM ID",
+      s == 200 and call(A, "PATCH", f"/admin/submissions/{third_id}",
+      {"action": "delete_record", "version": d["submission"]["version"]}, csrfA)[0] == 200
+      and resolve(["third"]) == before)
+with sqlite3.connect(TEST_DIR / "guild.sqlite") as db:
+    check("scrapbook records: deleted receipt holds no facility payload",
+          db.execute("SELECT name, tags, source_info, status FROM submissions WHERE id = ?", (record_id,)).fetchone()
+          == ("", "{}", "", "deleted")
+          and db.execute("SELECT action FROM submission_events WHERE submission_id = ? ORDER BY id DESC LIMIT 1",
+                         (record_id,)).fetchone() == ("delete_record",))
+
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

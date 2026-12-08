@@ -144,6 +144,7 @@ function create_submission(PDO $db, int $userId, array $config, string $origin):
         [$userId, $app, $external])->fetch();
     if ($row) {
         $db->commit();
+        if ($row['status'] === 'deleted') fail(410, 'この申請は削除されています');
         out(['submission' => present_submission($row, false)]);
     }
     enforce_submission_rate($db, $userId);
@@ -306,6 +307,12 @@ function create_submission_quest(PDO $db, int $owner): void
         || !in_array($body['category'] ?? null, CATEGORIES, true)) {
         fail(400, '申請1〜50件とタイトル・説明・カテゴリを指定してください');
     }
+    $reward = $body['reward_text'] ?? null;
+    if ($reward !== null && !valid_text($reward, 1, 300)) {
+        fail(400, '報酬・謝礼欄は300文字以内で入力してください');
+    }
+    $difficulty = request_difficulty($body['difficulty'] ?? null);
+    $difficultyFactors = request_difficulty_factors(array_key_exists('difficulty_factors', $body) ? $body['difficulty_factors'] : []);
     $versions = [];
     foreach ($items as $item) {
         $id = submission_id($item['id'] ?? null);
@@ -333,7 +340,8 @@ function create_submission_quest(PDO $db, int $owner): void
     }
     $area = submission_request_area(array_column($rows, 'latitude'), array_column($rows, 'longitude'));
     $db->beginTransaction();
-    $requestId = create_mapping_request($db, $owner, trim($body['title']), $description, $body['category'], null, $area);
+    $requestId = create_mapping_request($db, $owner, trim($body['title']), $description, $body['category'], $reward !== null ? trim($reward) : null,
+        $area, $difficulty, $difficultyFactors);
     foreach ($ids as $id) {
         $updated = submission_query($db, "UPDATE submissions SET status = 'approved', quest_request_id = ?, updated_at = ?,
             version = version + 1 WHERE id = ? AND status = 'pending' AND version = ?",
@@ -385,9 +393,8 @@ function submission_osm_element(string $type, int $id): array
     return $element;
 }
 
-function change_submission(PDO $db, int $userId, array $row, bool $admin): void
+function change_submission(PDO $db, int $userId, array $row, bool $admin, array $body): void
 {
-    $body = body_json();
     $action = $body['action'] ?? '';
     $transitions = $admin ? [
         'edit' => ['pending' => 'pending'],
@@ -455,6 +462,39 @@ function change_submission(PDO $db, int $userId, array $row, bool $admin): void
     $result = submission_query($db, 'SELECT * FROM submissions WHERE id = ?', [$id])->fetch();
     $db->commit();
     out(['submission' => present_submission($result, $admin)]);
+}
+
+function change_scrapbook_record(PDO $db, int $actor, array $row, array $body): void
+{
+    if ($row['source_app'] !== 'machi-scrapbook') fail(404, 'スクラップブックの申請が見つかりません');
+    if (($body['version'] ?? null) !== (int)$row['version']) fail(409, '申請状態が変わりました。再読み込みしてください');
+    $delete = $body['action'] === 'delete_record';
+    $allowed = ['action', 'version'];
+    if ($delete && array_diff(array_keys($body), $allowed)) fail(400, '削除操作に指定できない項目があります');
+
+    // 再送時の重複防止に必要な受付IDは残し、申請の内容とクエストへの参照を除去する。
+    $fields = $delete ? [0, 0, '', '{}', ''] : submission_payload($body, $allowed);
+    $retire = $delete ? ", status = 'deleted', request_id = NULL, quest_request_id = NULL,
+        osm_type = NULL, osm_id = NULL, changeset_id = NULL, review_comment = NULL" : '';
+    $db->beginTransaction();
+    try {
+        $updated = submission_query($db, "UPDATE submissions SET latitude = ?, longitude = ?, name = ?, tags = ?,
+            source_info = ?, updated_at = ?, version = version + 1 $retire
+            WHERE id = ? AND version = ? AND status <> 'deleted'", [...$fields, now(), $row['id'], $row['version']]);
+        if ($updated->rowCount() !== 1) {
+            $db->rollBack();
+            fail(409, '申請状態が変わりました。再読み込みしてください');
+        }
+        if ($delete) {
+            submission_query($db, 'UPDATE submission_events SET comment = NULL WHERE submission_id = ?', [$row['id']]);
+        }
+        log_submission($db, (int)$row['id'], $actor, $body['action']);
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $error;
+    }
+    out(['ok' => true]);
 }
 
 function quest_facilities(PDO $db, int $requestId): array
@@ -632,7 +672,7 @@ function route_submissions(PDO $db, array $config, string $method, string $route
     if ($route === $base && $method === 'POST' && !$admin) {
         create_submission($db, $userId, $config, $origin);
     }
-    $where = $admin ? '1 = 1' : 'user_id = ?';
+    $where = $admin ? "status <> 'deleted'" : "status <> 'deleted' AND user_id = ?";
     $params = $admin ? [] : [$userId];
     foreach (($admin ? [] : ($config['submission_apps'] ?? [])) as $app => $settings) {
         if ($origin !== '' && in_array($origin, submission_app_origins($settings), true)) {
@@ -642,6 +682,14 @@ function route_submissions(PDO $db, array $config, string $method, string $route
         }
     }
     if ($route === $base && $method === 'GET') {
+        if ($admin && isset($_GET['source_app'])) {
+            $source = $_GET['source_app'];
+            if (!is_string($source) || !preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/D', $source)) {
+                fail(400, 'source_app が不正です');
+            }
+            $where .= ' AND source_app = ?';
+            $params[] = $source;
+        }
         if (isset($_GET['before'])) {
             $before = submission_id($_GET['before']);
             if (!$before) {
@@ -674,7 +722,11 @@ function route_submissions(PDO $db, array $config, string $method, string $route
             fail(404, '申請が見つかりません');
         }
         if ($method === 'PATCH') {
-            change_submission($db, $userId, $row, $admin);
+            $body = body_json();
+            if ($admin && in_array($body['action'] ?? null, ['edit_record', 'delete_record'], true)) {
+                change_scrapbook_record($db, $userId, $row, $body);
+            }
+            change_submission($db, $userId, $row, $admin, $body);
         }
         if ($method === 'GET') {
             $result = ['submission' => present_submission($row, $admin)];
