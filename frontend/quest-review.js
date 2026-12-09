@@ -50,16 +50,34 @@ function renderDrafts() {
   for (const [id, link] of links) {
     const candidate = detail.review_candidates.find(item => Number(item.id) === id);
     const row = document.createElement('li');
+    const compare = document.createElement('button');
+    compare.type = 'button';
+    compare.className = 'btn btn-small';
+    compare.textContent = '比較を表示';
+    compare.onclick = async () => {
+      const key = `${link.osm_type}/${link.osm_id}`;
+      if (changesetSelect.value === link.changeset_id && objects.has(key)) {
+        selectObject(objects.get(key), id);
+      } else {
+        changesetSelect.value = link.changeset_id;
+        await loadChangeset(key, id);
+        if (selected?.key !== key) return;
+      }
+      $('object-heading').scrollIntoView({ block: 'nearest' });
+    };
     row.textContent = `${candidateLabel(candidate)} ↔ ${link.osm_type}/${link.osm_id}`;
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'btn btn-small';
     remove.textContent = '解除';
     remove.onclick = () => { links.delete(id); renderDrafts(); };
-    row.append(' ', remove);
+    row.append(' ', compare, ' ', remove);
     list.append(row);
   }
   $('staged-links').hidden = links.size === 0;
+  const needsLink = detail.review_candidates.length > 0 && links.size === 0;
+  $('review-link-required').hidden = !needsLink;
+  $('approve-report').disabled = saving || needsLink;
   $('approve-report').textContent = links.size ? `承認して ${links.size} 件を保存` : '作業報告を承認';
 }
 
@@ -67,29 +85,56 @@ function canApproveReport() {
   return report && (report.user_id !== reviewerId || detail.request.user_id === reviewerId);
 }
 
-function selectObject(object) {
+function renderTagComparison() {
+  const candidate = detail.review_candidates.find(item => String(item.id) === localSelect.value);
+  const inferred = candidate?.tags || {};
+  const reported = selected?.tags || {};
+  const keys = [...new Set([...Object.keys(inferred), ...Object.keys(reported)])].sort();
+  const rows = $('object-tags');
+  $('candidate-tags-heading').hidden = !candidate;
+  rows.replaceChildren();
+  let hasDifferences = false;
+  for (const key of keys) {
+    const row = rows.insertRow();
+    const label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = key;
+    row.append(label);
+    const requestValue = Object.hasOwn(inferred, key) ? inferred[key] : undefined;
+    const reportValue = Object.hasOwn(reported, key) ? reported[key] : undefined;
+    if (candidate) {
+      row.insertCell().textContent = requestValue ?? '—';
+      if (requestValue !== reportValue) {
+        row.classList.add('tag-difference');
+        hasDifferences = true;
+      }
+    }
+    row.insertCell().textContent = reportValue ?? '—';
+  }
+  $('object-tag-details').hidden = !selected;
+  const note = $('review-tag-note');
+  note.textContent = !keys.length ? '表示できるタグがありません。'
+    : candidate && !Object.keys(inferred).length ? 'この施設の推測タグはありません。'
+    : hasDifferences ? '色付きの行は値が異なるか、片方にだけあるタグです。' : '';
+  note.hidden = !note.textContent;
+  $('stage-link').disabled = !candidate;
+}
+
+function selectObject(object, candidateId) {
   selected = object;
   map?.highlight(object?.key);
   $('object-choices').replaceChildren();
-  const tags = $('object-tags');
-  tags.replaceChildren();
   $('object-heading').textContent = object ? objectLabel(object) : '地物を選択';
   $('object-hint').textContent = !object ? '地図の地物をタップしてください。'
     : object.action === 'delete' ? `${object.key} · 削除された地物`
     : canApproveReport() && detail.review_candidates.length ? `${object.key} · 地図の紫の候補をタップするか、メニューから施設を選びます。` : object.key;
-  for (const [key, value] of Object.entries(object?.tags || {})) {
-    const term = document.createElement('dt');
-    const definition = document.createElement('dd');
-    term.textContent = key;
-    definition.textContent = value;
-    tags.append(term, definition);
-  }
-  $('object-tag-details').hidden = !tags.children.length;
-  $('object-tag-details').open = false;
   $('clear-review-object').hidden = !object;
-  $('object-links').hidden = !canApproveReport() || !object || object.action === 'delete' || !detail.review_candidates.length;
-  localSelect.value = '';
-  $('stage-link').disabled = true;
+  const canLink = canApproveReport() && object && object.action !== 'delete' && detail.review_candidates.length;
+  $('object-links').hidden = !canLink;
+  $('stage-link').hidden = !canLink;
+  const candidates = detail.review_candidates;
+  localSelect.value = canLink ? String(candidateId ?? (candidates.length === 1 ? candidates[0].id : '')) : '';
+  renderTagComparison();
 }
 
 function showMapChoices(items) {
@@ -100,7 +145,7 @@ function showMapChoices(items) {
   function choose(item) {
     if (item.localId) {
       localSelect.value = String(item.localId);
-      $('stage-link').disabled = !localSelect.value;
+      renderTagComparison();
       box.replaceChildren();
     } else {
       selectObject(objects.get(item.key));
@@ -123,7 +168,7 @@ function showMapChoices(items) {
   }
 }
 
-async function loadChangeset() {
+async function loadChangeset(objectKey, candidateId) {
   controller?.abort();
   const current = new AbortController();
   controller = current;
@@ -155,6 +200,8 @@ async function loadChangeset() {
       if (!object.geometries.length) item.append(' 地図に位置を表示できません');
       $('changed-objects').append(item);
     }
+    const preferred = objectKey ? objects.get(objectKey) : objects.size === 1 ? objects.values().next().value : null;
+    if (preferred) selectObject(preferred, candidateId);
     const mapped = [...objects.values()].filter(object => object.geometries.length).length;
     $('review-map-status').textContent = window.maplibregl
       ? `${objects.size} 地物 · 地図に ${mapped} 地物表示${canApproveReport() && detail.review_candidates.length ? ' · 紫の円は紐づけ候補' : ''}`
@@ -207,7 +254,7 @@ async function decide(action) {
     message(error.message);
   } finally {
     saving = false;
-    $('approve-report').disabled = false;
+    $('approve-report').disabled = detail.review_candidates.length > 0 && !drafts.get(report.id)?.size;
     $('return-report').disabled = false;
     reportSelect.disabled = false;
   }
@@ -238,9 +285,9 @@ async function loadReports() {
 }
 
 reportSelect.onchange = selectReport;
-changesetSelect.onchange = loadChangeset;
+changesetSelect.onchange = () => loadChangeset();
 $('clear-review-object').onclick = () => selectObject(null);
-localSelect.onchange = () => { $('stage-link').disabled = !localSelect.value; };
+localSelect.onchange = renderTagComparison;
 $('stage-link').onclick = () => {
   if (!canApproveReport() || !selected || !localSelect.value) return;
   const id = Number(localSelect.value);
@@ -248,7 +295,7 @@ $('stage-link').onclick = () => {
     submission_id: id, changeset_id: changesetSelect.value, osm_type: selected.type, osm_id: selected.id,
   });
   renderDrafts();
-  selectObject(null);
+  message('');
 };
 $('approve-report').onclick = () => decide('approve');
 $('return-report').onclick = () => decide('request_changes');

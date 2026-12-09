@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>作業報告の確認 | OSMマッパーズギルド</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
-<link rel="stylesheet" href="./style.css?v=20261207-1">
+<link rel="stylesheet" href="./style.css?v=20261209-5">
 <script defer src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script defer src="./config.js"></script>
 <script defer src="./changeset-map.js?v=20261203-4"></script>
-<script defer src="./quest-review.js?v=20261209-4"></script>
+<script defer src="./quest-review.js?v=20261209-5"></script>
 </head>
 <body class="quest-review-page">
 <header class="quest-review-header">
@@ -36,12 +36,20 @@
     <div id="object-links" hidden>
       <label for="local-id">紐づける施設</label>
       <select id="local-id"></select>
-      <button id="stage-link" type="button" class="btn btn-primary" disabled>紐づけを追加</button>
     </div>
-    <details id="object-tag-details" hidden>
-      <summary>選択した地物のタグ</summary>
-      <dl id="object-tags"></dl>
-    </details>
+    <div id="object-tag-details" hidden>
+      <table class="review-tag-table">
+        <caption>タグの比較</caption>
+        <thead><tr>
+          <th scope="col">タグ</th>
+          <th scope="col" id="candidate-tags-heading">依頼の推測タグ</th>
+          <th scope="col">報告のタグ</th>
+        </tr></thead>
+        <tbody id="object-tags"></tbody>
+      </table>
+      <p id="review-tag-note" class="hint" hidden></p>
+    </div>
+    <button id="stage-link" type="button" class="btn btn-primary" hidden disabled>紐づけを追加</button>
     <div id="staged-links" hidden>
       <h3>承認時に保存する紐づけ</h3>
       <ul id="review-links"></ul>
@@ -59,6 +67,7 @@
   <details><summary>確認コメントを追加</summary>
     <label>確認コメント（任意） <textarea id="review-comment" maxlength="2000" rows="2"></textarea></label>
   </details>
+  <p id="review-link-required" class="hint" hidden>承認するには、タグを確認して施設との紐づけを追加してください。</p>
   <div class="quest-review-actions">
     <button id="return-report" type="button" class="btn btn-danger">差し戻す</button>
     <button id="approve-report" type="button" class="btn btn-primary">作業報告を承認</button>

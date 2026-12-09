@@ -637,8 +637,9 @@ check("quest report: admin can reject for resubmission", current_review("request
 check("quest report: mapper can resubmit", report_quest([10])[0] == 200)
 check("quest report: cannot link an unrelated object", current_review("approve", osm_id="2")[0] == 422)
 s, d = call(A, "GET", f"/requests/{published}")
-check("quest review: external ID is available in the quest only to authorized reviewers",
+check("quest review: external ID and suggested tags are available only to authorized reviewers",
       s == 200 and d["can_review"] and d["review_candidates"][0]["external_id"] == "test-1"
+      and d["review_candidates"][0]["tags"] == facility["tags"]
       and call(anon, "GET", f"/requests/{published}")[1]["review_candidates"] == []
       and call(B, "GET", f"/requests/{published}")[1]["review_candidates"] == [], d)
 check("quest report: admin approves selected OSM link", current_review("approve", C, csrfC)[0] == 200)

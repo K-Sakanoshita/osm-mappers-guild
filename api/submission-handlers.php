@@ -505,9 +505,13 @@ function quest_facilities(PDO $db, int $requestId): array
 
 function quest_review_candidates(PDO $db, int $requestId): array
 {
-    return submission_query($db, "SELECT id, name, source_app, external_id, latitude, longitude FROM submissions
+    $candidates = submission_query($db, "SELECT id, name, source_app, external_id, latitude, longitude, tags FROM submissions
         WHERE (request_id = ? OR quest_request_id = ?) AND status = 'approved' AND external_id <> '' ORDER BY id",
         [$requestId, $requestId])->fetchAll();
+    foreach ($candidates as &$candidate) {
+        $candidate['tags'] = json_decode($candidate['tags'], false, 512, JSON_THROW_ON_ERROR);
+    }
+    return $candidates;
 }
 
 function can_review_request(array $config, ?array $viewer, array $request, array $facilities): bool
