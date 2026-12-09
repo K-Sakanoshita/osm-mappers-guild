@@ -973,7 +973,7 @@ function renderDetail() {
           ${me && a.user_id !== me.id && (a.liked_by_me || (a.status === 'approved' && r.status !== 'withdrawn')) ? `
             <button class="btn btn-small" data-like-toggle="${a.id}" data-next-active="${a.liked_by_me ? 'false' : 'true'}" type="button">${a.liked_by_me ? 'いいねを取り消す' : 'いいね'}</button>` : ''}
           </div>
-          ${(d.can_review ?? (isOwner && !questFacilities.length)) && a.status === 'reported' && a.user_id !== me?.id ? `
+          ${(d.can_review ?? (isOwner && !questFacilities.length)) && a.status === 'reported' ? `
             <a class="btn btn-primary btn-small" href="./quest-review.html?request=${Number(r.id)}&amp;report=${Number(a.id)}">地図で作業報告を確認</a>` : ''}
         </div>`).join('')}
     </div>

@@ -63,6 +63,10 @@ function renderDrafts() {
   $('approve-report').textContent = links.size ? `承認して ${links.size} 件を保存` : '作業報告を承認';
 }
 
+function canDecideReport() {
+  return report && report.user_id !== reviewerId;
+}
+
 function selectObject(object) {
   selected = object;
   map?.highlight(object?.key);
@@ -72,7 +76,7 @@ function selectObject(object) {
   $('object-heading').textContent = object ? objectLabel(object) : '地物を選択';
   $('object-hint').textContent = !object ? '地図の地物をタップしてください。'
     : object.action === 'delete' ? `${object.key} · 削除された地物`
-    : detail.review_candidates.length ? `${object.key} · 地図の紫の候補をタップするか、メニューから施設を選びます。` : object.key;
+    : canDecideReport() && detail.review_candidates.length ? `${object.key} · 地図の紫の候補をタップするか、メニューから施設を選びます。` : object.key;
   for (const [key, value] of Object.entries(object?.tags || {})) {
     const term = document.createElement('dt');
     const definition = document.createElement('dd');
@@ -83,7 +87,7 @@ function selectObject(object) {
   $('object-tag-details').hidden = !tags.children.length;
   $('object-tag-details').open = false;
   $('clear-review-object').hidden = !object;
-  $('object-links').hidden = !object || object.action === 'delete' || !detail.review_candidates.length;
+  $('object-links').hidden = !canDecideReport() || !object || object.action === 'delete' || !detail.review_candidates.length;
   localSelect.value = '';
   $('stage-link').disabled = true;
 }
@@ -138,7 +142,7 @@ async function loadChangeset() {
     objects = results;
     if (window.maplibregl) {
       map ??= createChangesetMap($('quest-review-map'), showMapChoices);
-      map.setChanges(objects, detail.review_candidates);
+      map.setChanges(objects, canDecideReport() ? detail.review_candidates : []);
     }
     for (const object of objects.values()) {
       const item = document.createElement('li');
@@ -153,7 +157,7 @@ async function loadChangeset() {
     }
     const mapped = [...objects.values()].filter(object => object.geometries.length).length;
     $('review-map-status').textContent = window.maplibregl
-      ? `${objects.size} 地物 · 地図に ${mapped} 地物表示${detail.review_candidates.length ? ' · 紫の円は紐づけ候補' : ''}`
+      ? `${objects.size} 地物 · 地図に ${mapped} 地物表示${canDecideReport() && detail.review_candidates.length ? ' · 紫の円は紐づけ候補' : ''}`
       : '地図を読み込めませんでした。変更地物の一覧を確認できます。';
   } catch (error) {
     if (!current.signal.aborted) $('review-map-status').textContent = error.message;
@@ -167,13 +171,14 @@ function selectReport() {
   changesetSelect.replaceChildren(...report.changeset_ids.map(id => new Option('#' + id, id)));
   $('report-comment').textContent = detail.events.find(event => event.event_type === 'report' &&
     String(event.id) === report.report_version)?.comment || '報告コメントなし';
+  $('review-footer').hidden = !canDecideReport();
   $('review-comment').value = '';
   renderDrafts();
   loadChangeset();
 }
 
 async function decide(action) {
-  if (saving || !report) return;
+  if (saving || !canDecideReport()) return;
   const links = [...drafts.get(report.id).values()];
   if (action === 'approve' && detail.review_candidates.length && !links.length) {
     message('地物をタップし、施設のローカル ID との紐づけを追加してください');
@@ -211,10 +216,10 @@ async function loadReports() {
   if (!detail.can_review) throw new Error('この報告を確認する権限がありません');
   $('quest-title').textContent = detail.request.title;
   $('quest-title').hidden = false;
-  const reports = detail.assignments.filter(item => item.status === 'reported' && item.user_id !== reviewerId);
+  const reports = detail.assignments.filter(item => item.status === 'reported');
   $('quest-review').hidden = !reports.length;
-  $('review-footer').hidden = !reports.length;
   if (!reports.length) {
+    $('review-footer').hidden = true;
     controller?.abort();
     message('確認待ちの作業報告はありません');
     return;
@@ -235,7 +240,7 @@ changesetSelect.onchange = loadChangeset;
 $('clear-review-object').onclick = () => selectObject(null);
 localSelect.onchange = () => { $('stage-link').disabled = !localSelect.value; };
 $('stage-link').onclick = () => {
-  if (!selected || !localSelect.value) return;
+  if (!canDecideReport() || !selected || !localSelect.value) return;
   const id = Number(localSelect.value);
   drafts.get(report.id).set(id, {
     submission_id: id, changeset_id: changesetSelect.value, osm_type: selected.type, osm_id: selected.id,
