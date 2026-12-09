@@ -1435,8 +1435,9 @@ function route(PDO $db, array $config, string $method, string $route): void
             if (!$target) {
                 fail(404, '対象の参加が見つかりません');
             }
-            if ((int)$target['user_id'] === (int)$me['id']) {
-                fail(409, '自分の成果は承認できません');
+            $selfReview = (int)$target['user_id'] === (int)$me['id'];
+            if ($selfReview && (!$isOwner || $act !== 'approve')) {
+                fail(409, '自分の報告は、依頼者として承認する場合のみ操作できます');
             }
             if ($target['status'] !== 'reported') {
                 fail(409, '報告済みの参加のみ確認できます');

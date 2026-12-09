@@ -221,8 +221,18 @@ check("owner can report", s == 200 and d["request"]["status"] == "in_progress", 
 s, d = call(A, "GET", f"/requests/{req2_id}")
 owner_assignment = next(a for a in d["assignments"] if a["user_osm_id"] == 1001)
 check("owner report saves changeset", owner_assignment["changeset_ids"] == [123456], str(owner_assignment))
-s, d = call(A, "POST", f"/requests/{req2_id}/review", {"assignment_id": owner_assignment["id"], "action": "approve"}, csrfA)
-check("owner cannot approve own report -> 409", s == 409, str(d))
+s, d = call(A, "POST", f"/requests/{req2_id}/review",
+            {"assignment_id": owner_assignment["id"], "action": "request_changes"}, csrfA)
+check("owner cannot return own report", s == 409, str(d))
+s, d = call(A, "POST", f"/requests/{req2_id}/review",
+            {"assignment_id": owner_assignment["id"], "report_version": owner_assignment["report_version"],
+             "action": "approve"}, csrfA)
+check("owner can approve own report", s == 200 and d["request"]["all_approved"], str(d))
+s, d = call(A, "GET", f"/requests/{req2_id}")
+check("self-approval records the requester as reviewer",
+      s == 200 and next(a for a in d["assignments"] if a["id"] == owner_assignment["id"])["status"] == "approved"
+      and any(event["event_type"] == "approve" and event["assignment_id"] == owner_assignment["id"]
+              and event["actor_user_id"] == owner_assignment["user_id"] for event in d["events"]), str(d))
 
 s, d = call(B, "PATCH", f"/requests/{req2_id}", {"title": "乗っ取り"}, csrfB)
 check("non-owner edit -> 403", s == 403, str(s))
