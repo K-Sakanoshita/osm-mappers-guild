@@ -517,3 +517,7 @@ a.btn { display: inline-flex; align-items: center; }
 .reception .guild-admin-nav:not([hidden]) { display: flex; flex-wrap: wrap; flex-basis: 100%; align-items: center; }
 .reception .guild-admin-nav > button { flex: 1 1 160px; }
 .reception-admin-heading { padding: 0 4px; }
+
+/* Reception size fix (2026-12-24): keep the artwork compact. */
+.reception-art { max-width: 400px; }
+.reception { padding: 12px 16px; }
