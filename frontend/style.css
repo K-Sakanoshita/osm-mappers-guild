@@ -507,3 +507,13 @@ a.btn { display: inline-flex; align-items: center; }
   .reception { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .guild-home .reception .guild-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
+
+/* Reception layout revision (2026-12-24): menu under the image, not beside it. */
+.reception { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.reception-art { max-width: 680px; }
+.reception-side { width: 100%; max-width: 980px; }
+.reception-menu { display: flex; flex-wrap: wrap; }
+.reception-menu > button { flex: 1 1 180px; text-align: center; }
+.reception .guild-admin-nav:not([hidden]) { display: flex; flex-wrap: wrap; flex-basis: 100%; align-items: center; }
+.reception .guild-admin-nav > button { flex: 1 1 160px; }
+.reception-admin-heading { padding: 0 4px; }
