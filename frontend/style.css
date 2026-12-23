@@ -478,3 +478,32 @@ a.btn { display: inline-flex; align-items: center; }
 .board-daily-quest h3 { margin: 0; font-size: 1rem; }
 .board-daily-quest ol { padding-inline-start: 1.5em; }
 .guild-map-mode .board-daily-quest { display: none; }
+
+/* Reception counter: the main menu lives at the reception (2026-12-24). */
+.reception {
+  display: grid; grid-template-columns: minmax(0, 540px) minmax(0, 1fr);
+  gap: 18px; align-items: start; padding: 18px 22px;
+  background: linear-gradient(180deg, #38251e, #2e1d16);
+  border-bottom: 2px solid var(--gold);
+}
+.reception-art {
+  width: 100%; height: auto; display: block;
+  border: 2px solid var(--gold); border-radius: 8px;
+  image-rendering: pixelated; background: var(--wood);
+}
+.reception-side { display: grid; gap: 12px; min-width: 0; }
+.reception-message {
+  margin: 0; padding: 12px 14px; color: #fff6e3;
+  background: #241611; border: 2px solid #d9c9a3; border-radius: 8px;
+  font: 500 15px/1.7 var(--heading-font); letter-spacing: .03em;
+}
+.reception-menu { display: grid; gap: 6px; }
+.reception-menu button { text-align: left; padding: 8px 14px; white-space: normal; }
+.reception-menu button::before { content: "▶ "; color: var(--gold); }
+.reception-menu button[aria-pressed="true"]::before { color: var(--wood); }
+.reception-admin-heading { color: #f5dfb7; font: 600 12px var(--heading-font); padding: 6px 4px 0; }
+.reception .guild-admin-nav:not([hidden]) { display: grid; gap: 6px; }
+@media (max-width: 860px) {
+  .reception { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .guild-home .reception .guild-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}

@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261209-1">
+<link rel="stylesheet" href="./style.css?v=20261224-1">
 </head>
 <body class="guild-home guild-board-mode">
 <header class="app-header">
@@ -15,17 +15,7 @@
     <img src="./art/guild-crest.svg" width="44" height="50" alt="">
     <div><h1>ギルドホール</h1><p class="tagline">OSM Mappers Guild</p></div>
   </div>
-  <nav class="guild-nav" aria-label="ギルド内メニュー">
-    <button id="nav-board" type="button" aria-pressed="true" title="依頼一覧を表示">依頼掲示板</button>
-    <button id="nav-map" type="button" aria-pressed="false" title="地図で依頼を探す">地図室</button>
-    <button id="nav-record" type="button" title="マイページで自分の依頼を見る">記録室</button>
-    <div id="guild-admin-nav" class="guild-admin-nav" hidden>
-      <button id="nav-quest-admin" type="button">クエスト管理</button>
-      <button id="nav-mapper-admin" type="button">マッパー管理</button>
-    </div>
-  </nav>
   <div class="header-actions">
-    <button id="nav-post" class="btn btn-primary" type="button">依頼を掲示する</button>
     <button id="btn-login" class="btn" type="button">OSMでログイン</button>
     <details id="account-menu" class="account-menu" hidden>
       <summary id="account-toggle" class="btn account-toggle">
@@ -38,13 +28,30 @@
       </summary>
       <div class="account-options">
         <span id="account-guild-name" class="account-guild-name" hidden></span>
-        <strong id="guild-admin-heading" hidden>運営室</strong>
-        <button id="btn-mappings" type="button" hidden>施設IDの対応管理</button>
         <button id="btn-mypage" type="button">記録室（マイページ）</button>
       </div>
     </details>
   </div>
 </header>
+
+<section class="reception" aria-label="ギルド受付">
+  <img class="reception-art" src="./art/guild-reception.png" width="800" height="600" alt="ギルドホールの受付">
+  <div class="reception-side">
+    <p class="reception-message">いらっしゃいませ、ギルドホールへようこそ。依頼を受けたい方も、依頼を掲示したい方も、こちらで承ります。</p>
+    <nav class="guild-nav reception-menu" aria-label="ギルド内メニュー">
+      <button id="nav-board" type="button" aria-pressed="true" title="依頼一覧を表示">依頼を受ける</button>
+      <button id="nav-map" type="button" aria-pressed="false" title="地図で依頼を探す">地図で探す</button>
+      <button id="nav-post" type="button" title="新しい依頼を掲示する">依頼を掲示する</button>
+      <button id="nav-record" type="button" title="マイページで自分の依頼を見る">達成状況を確認する</button>
+      <div id="guild-admin-nav" class="guild-admin-nav" hidden>
+        <strong class="reception-admin-heading">運営室</strong>
+        <button id="nav-quest-admin" type="button">クエスト管理</button>
+        <button id="nav-mapper-admin" type="button">マッパー管理</button>
+        <button id="btn-mappings" type="button" hidden>施設IDの対応管理</button>
+      </div>
+    </nav>
+  </div>
+</section>
 
 <main class="layout">
   <aside class="sidebar" aria-labelledby="request-list-heading">
