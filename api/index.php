@@ -354,7 +354,8 @@ function fetch_request(PDO $db, int $id): ?array
         'SELECT r.*, u.display_name AS owner_name, u.osm_user_id AS owner_osm_id,
                 (SELECT topics FROM daily_quest_days WHERE request_id = r.id) AS daily_topics,
                 (SELECT GROUP_CONCAT(rr.region_code) FROM request_regions rr WHERE rr.request_id = r.id) AS region_codes,
-                (SELECT COUNT(*) FROM likes rs WHERE rs.request_id = r.id) AS support_count
+                (SELECT COUNT(*) FROM likes rs WHERE rs.request_id = r.id) AS support_count,
+                (SELECT COUNT(*) FROM assignments a WHERE a.request_id = r.id) AS participant_count
          FROM requests r JOIN users u ON u.id = r.user_id WHERE r.id = ?'
     );
     $stmt->execute([$id]);
@@ -974,7 +975,7 @@ function route(PDO $db, array $config, string $method, string $route): void
         }
         $pageSql .= ' ORDER BY r.updated_at DESC, r.id DESC LIMIT ' . ($limit + (int)$paginated);
         // Count reactions and participants only for the selected page.
-        $myStatusColumn = $participating ? ', mine.status AS my_assignment_status' : '';
+        $myStatusColumn = $participating ? ', mine.status AS my_assignment_status, mine.updated_at AS my_assignment_updated_at' : '';
         $myAssignmentJoin = $participating ? ' LEFT JOIN assignments mine ON mine.request_id = r.id AND mine.user_id = ?' : '';
         if ($participating) $args[] = $me['id'];
         $sql = 'SELECT r.*, u.display_name AS owner_name, u.osm_user_id AS owner_osm_id,

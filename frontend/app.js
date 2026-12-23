@@ -849,6 +849,76 @@ function renderRecordRows(view, tab) {
   $('record-more').disabled = false;
 }
 
+
+let statusSort = { key: 'date', desc: true };
+const STATUS_SORT_ORDER = { changes_requested: 0, joined: 1, reported: 2, approved: 3 };
+
+function formatStatusDate(value) {
+  if (!value) return '';
+  const d = new Date(String(value).replace(' ', 'T') + 'Z');
+  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo', dateStyle: 'medium' });
+}
+
+async function openStatusList() {
+  if (!state.me) { toast('ログインが必要です'); return; }
+  clearPickedArea();
+  state.detail = null;
+  state.editingId = null;
+  fromRecord = false;
+  openPanel(`
+    <h2>達成状況</h2>
+    <p class="hint">自分が受けたクエストの状況です。タップすると詳細を開きます。</p>
+    <div class="record-tabs" role="group" aria-label="並び替え">
+      <button id="sort-date" class="btn" type="button">最終更新日</button>
+      <button id="sort-status" class="btn" type="button">ステータス</button>
+    </div>
+    <p id="status-list-status" class="hint" role="status">読み込み中…</p>
+    <section id="status-list" aria-label="受けたクエスト一覧"></section>`);
+  const panel = panelRevision;
+  let rows = [];
+  const render = () => {
+    const sorted = [...rows].sort((a, b) => {
+      if (statusSort.key === 'status') {
+        const d = (STATUS_SORT_ORDER[a.my_assignment_status] ?? 9) - (STATUS_SORT_ORDER[b.my_assignment_status] ?? 9);
+        if (d !== 0) return statusSort.desc ? d : -d;
+      }
+      const da = a.my_assignment_updated_at || a.updated_at || '';
+      const db = b.my_assignment_updated_at || b.updated_at || '';
+      const d = da < db ? -1 : da > db ? 1 : 0;
+      return statusSort.desc ? -d : d;
+    });
+    $('sort-date').setAttribute('aria-pressed', String(statusSort.key === 'date'));
+    $('sort-status').setAttribute('aria-pressed', String(statusSort.key === 'status'));
+    $('status-list').innerHTML = sorted.length === 0
+      ? '<p>受けたクエストはまだありません。</p>'
+      : sorted.map((r) => `
+        <button class="mypage-card" type="button" data-request-id="${Number(r.id)}">
+          <strong>${esc(r.title)}</strong>
+          <span class="mypage-card-meta"><span class="badge badge-${esc(r.my_assignment_status)}">${esc(ASSIGNMENT_LABELS[r.my_assignment_status] || r.my_assignment_status)}</span> 最終更新: ${esc(formatStatusDate(r.my_assignment_updated_at || r.updated_at))}</span>
+        </button>`).join('');
+    $('status-list').querySelectorAll('[data-request-id]').forEach((button) => {
+      button.addEventListener('click', () => openDetail(Number(button.dataset.requestId)));
+    });
+  };
+  const bindSort = (id, key) => $(id).addEventListener('click', () => {
+    if (statusSort.key === key) statusSort.desc = !statusSort.desc;
+    else statusSort = { key, desc: true };
+    render();
+  });
+  bindSort('sort-date', 'date');
+  bindSort('sort-status', 'status');
+  try {
+    const data = await api('/requests?participating=me&limit=100');
+    if (panelRevision !== panel) return;
+    rows = data.requests || [];
+    $('status-list-status').textContent = rows.length ? rows.length + ' 件' : '';
+    render();
+  } catch (e) {
+    if (panelRevision !== panel) return;
+    $('status-list-status').textContent = '取得できませんでした。' + e.message;
+  }
+}
+
 async function loadRecordPage(view, tab, reset) {
   if (reset) {
     view.rows = [];
@@ -998,7 +1068,7 @@ function renderDetail() {
   if (!me) {
     btns = '<p>参加・報告にはログインが必要です。</p>';
   } else {
-    if (isOwner && r.status !== 'withdrawn') {
+    if (isOwner && ['open', 'in_progress'].includes(r.status)) {
       btns += '<button id="act-edit" class="btn" type="button">編集</button>';
       btns += '<button id="act-withdraw" class="btn btn-danger" type="button">取り下げ</button>';
     }
@@ -1891,7 +1961,7 @@ if (document.querySelector?.('.guild-nav')) {
   });
   $('nav-record').addEventListener('click', () => {
     if (!state.me) { $('btn-login').click(); return; }
-    openMyPage();
+    openStatusList();
     $('panel-close').focus();
   });
   $('nav-post').addEventListener('click', () => {
