@@ -714,6 +714,20 @@ function route(PDO $db, array $config, string $method, string $route): void
             ? present_request($request, request_assignment_counts($db, (int)$id)) : null]);
     }
 
+    if ($route === '/mapper-achievements' && $method === 'GET') {
+        header('Cache-Control: no-store');
+        $stmt = $db->query("SELECT u.display_name AS mapper_name, COUNT(*) AS approved_count
+                            FROM assignments a JOIN users u ON u.id = a.user_id
+                            WHERE a.status = 'approved'
+                            GROUP BY a.user_id ORDER BY approved_count DESC, mapper_name ASC LIMIT 30");
+        $rows = $stmt->fetchAll();
+        foreach ($rows as &$row) {
+            $row['approved_count'] = (int)$row['approved_count'];
+        }
+        unset($row);
+        out(['mappers' => $rows]);
+    }
+
     if ($route === '/rumors' && $method === 'GET') {
         header('Cache-Control: no-store');
         $viewer = current_user($db);
@@ -961,7 +975,7 @@ function route(PDO $db, array $config, string $method, string $route): void
         $owned = ($_GET['owner'] ?? '') === 'me';
         $assignmentStatus = $_GET['assignment_status'] ?? null;
         if ($assignmentStatus !== null && (!$participating ||
-            !in_array($assignmentStatus, ['joined', 'reported', 'changes_requested', 'approved'], true))) {
+            !in_array($assignmentStatus, ['joined', 'reported', 'changes_requested', 'approved', 'left'], true))) {
             fail(400, 'assignment_status は participating=me と有効な参加状態を指定してください');
         }
         if ($owned || $participating) {
@@ -972,13 +986,20 @@ function route(PDO $db, array $config, string $method, string $route): void
                 $args[] = $me['id'];
             }
             if ($participating) {
-                $match = 'a.request_id = r.id AND a.user_id = ?';
-                $args[] = $me['id'];
-                if ($assignmentStatus !== null) {
-                    $match .= ' AND a.status = ?';
-                    $args[] = $assignmentStatus;
+                if ($assignmentStatus === 'left') {
+                    $where[] = "EXISTS (SELECT 1 FROM review_events e WHERE e.request_id = r.id AND e.actor_user_id = ? AND e.event_type = 'leave')
+                                AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.request_id = r.id AND a.user_id = ?)";
+                    $args[] = $me['id'];
+                    $args[] = $me['id'];
+                } else {
+                    $match = 'a.request_id = r.id AND a.user_id = ?';
+                    $args[] = $me['id'];
+                    if ($assignmentStatus !== null) {
+                        $match .= ' AND a.status = ?';
+                        $args[] = $assignmentStatus;
+                    }
+                    $where[] = "EXISTS (SELECT 1 FROM assignments a WHERE $match)";
                 }
-                $where[] = "EXISTS (SELECT 1 FROM assignments a WHERE $match)";
             }
         }
         $paginated = isset($_GET['limit']) || isset($_GET['cursor']);
@@ -1001,7 +1022,12 @@ function route(PDO $db, array $config, string $method, string $route): void
         }
         $pageSql .= ' ORDER BY r.updated_at DESC, r.id DESC LIMIT ' . ($limit + (int)$paginated);
         // Count reactions and participants only for the selected page.
-        $myStatusColumn = $participating ? ', mine.status AS my_assignment_status, mine.updated_at AS my_assignment_updated_at' : '';
+        $myStatusColumn = '';
+        if ($participating && $assignmentStatus === 'left') {
+            $myStatusColumn = ", 'left' AS my_assignment_status, (SELECT MAX(e.created_at) FROM review_events e WHERE e.request_id = r.id AND e.actor_user_id = " . (int)$me['id'] . " AND e.event_type = 'leave') AS my_assignment_updated_at";
+        } elseif ($participating) {
+            $myStatusColumn = ', mine.status AS my_assignment_status, mine.updated_at AS my_assignment_updated_at';
+        }
         $myAssignmentJoin = $participating ? ' LEFT JOIN assignments mine ON mine.request_id = r.id AND mine.user_id = ?' : '';
         if ($participating) $args[] = $me['id'];
         $sql = 'SELECT r.*, u.display_name AS owner_name, u.osm_user_id AS owner_osm_id,

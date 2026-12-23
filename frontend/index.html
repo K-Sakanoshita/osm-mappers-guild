@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261224-13">
+<link rel="stylesheet" href="./style.css?v=20261224-14">
 </head>
 <body class="guild-home guild-board-mode view-hall">
 <header class="app-header">
@@ -214,11 +214,26 @@
   <div class="archive-inner">
     <img src="./art/ledger.svg" width="68" height="49" alt="">
     <h2>資料室</h2>
-    <p class="archive-message">自分の記録と達成状況をしまってある部屋です。</p>
-    <nav class="room-menu" aria-label="資料室メニュー">
-      <button id="arc-status" type="button">達成状況を確認する</button>
-      <button id="arc-records" type="button">記録室を開く</button>
-    </nav>
+    <p class="archive-message">自分のクエスト記録を調べたり、他のマッパーの達成数を見たりできます。</p>
+    <h3 class="archive-heading">自分のクエスト記録</h3>
+    <div class="archive-search">
+      <label>状態
+        <select id="archive-status">
+          <option value="">すべて</option>
+          <option value="joined">作業中</option>
+          <option value="reported">確認待ち</option>
+          <option value="changes_requested">修正依頼</option>
+          <option value="approved">承認済み</option>
+          <option value="left">辞退</option>
+        </select>
+      </label>
+      <label>キーワード
+        <input id="archive-keyword" type="search" maxlength="120" placeholder="クエストのタイトル">
+      </label>
+    </div>
+    <div id="archive-results" class="archive-results"><p class="hint">読み込み中…</p></div>
+    <h3 class="archive-heading">他のマッパーの達成数</h3>
+    <div id="archive-counts" class="archive-counts"><p class="hint">読み込み中…</p></div>
   </div>
 </section>
 
@@ -244,6 +259,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261224-5"></script>
+<script src="./app.js?v=20261224-6"></script>
 </body>
 </html>

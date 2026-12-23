@@ -868,6 +868,7 @@ function showGuildView(view) {
   $('room-tab-reception')?.setAttribute('aria-pressed', String(view === 'reception'));
   $('room-tab-archive')?.setAttribute('aria-pressed', String(view === 'archive'));
   if (view === 'reception') map?.resize();
+  if (view === 'archive') loadArchive();
 }
 
 async function loadHallRumors() {
@@ -888,6 +889,70 @@ async function loadHallRumors() {
     });
   } catch (e) {
     box.innerHTML = '<p class="hint">掲示板を読み込めませんでした。</p>';
+  }
+}
+
+
+async function loadArchive() {
+  loadArchiveCounts();
+  loadArchiveRecords();
+}
+
+async function loadArchiveCounts() {
+  const box = $('archive-counts');
+  if (!box) return;
+  try {
+    const data = await api('/mapper-achievements');
+    const rows = data.mappers || [];
+    box.innerHTML = rows.length === 0
+      ? '<p class="hint">まだ達成したマッパーはいません。</p>'
+      : rows.map((x, i) => `<div class="count-row"><span class="count-rank">${i + 1}</span><span class="count-name">${esc(x.mapper_name)}</span><span class="count-num">${Number(x.approved_count)} 件</span></div>`).join('');
+  } catch (e) {
+    box.innerHTML = '<p class="hint">達成数を読み込めませんでした。</p>';
+  }
+}
+
+let archiveSearchTimer = 0;
+async function loadArchiveRecords() {
+  const box = $('archive-results');
+  if (!box) return;
+  if (!state.me) {
+    box.innerHTML = '<p class="hint">ログインすると自分の記録が表示されます。</p>';
+    return;
+  }
+  const status = $('archive-status')?.value || '';
+  const keyword = ($('archive-keyword')?.value || '').trim();
+  const kw = keyword ? '&q=' + encodeURIComponent(keyword) : '';
+  box.innerHTML = '<p class="hint">読み込み中…</p>';
+  try {
+    let rows = [];
+    if (status) {
+      const data = await api('/requests?participating=me&limit=100&assignment_status=' + encodeURIComponent(status) + kw);
+      rows = data.requests || [];
+    } else {
+      const [a, b] = await Promise.all([
+        api('/requests?participating=me&limit=100' + kw),
+        api('/requests?participating=me&limit=100&assignment_status=left' + kw),
+      ]);
+      rows = [...(a.requests || []), ...(b.requests || [])];
+      rows.sort((x, y) => String(y.my_assignment_updated_at || y.updated_at || '').localeCompare(String(x.my_assignment_updated_at || x.updated_at || '')));
+    }
+    box.innerHTML = rows.length === 0
+      ? '<p class="hint">該当するクエストはありません。</p>'
+      : rows.map((r) => {
+          const s = r.my_assignment_status || '';
+          const label = s === 'left' ? '辞退' : (ASSIGNMENT_LABELS[s] || s);
+          return `
+        <button class="mypage-card" type="button" data-request-id="${Number(r.id)}">
+          <strong>${esc(r.title)}</strong>
+          <span class="mypage-card-meta">${label ? `<span class="badge">${esc(label)}</span> ` : ''}${esc(formatStatusDate(r.my_assignment_updated_at || r.updated_at))}</span>
+        </button>`;
+        }).join('');
+    box.querySelectorAll('[data-request-id]').forEach((button) => {
+      button.addEventListener('click', () => openDetail(Number(button.dataset.requestId)));
+    });
+  } catch (e) {
+    box.innerHTML = '<p class="hint">記録を読み込めませんでした。</p>';
   }
 }
 
@@ -2014,15 +2079,10 @@ if (document.querySelector?.('.guild-nav')) {
     $('panel-close').focus();
   });
   $('rec-back')?.addEventListener('click', () => showGuildView('hall'));
-  $('arc-status')?.addEventListener('click', () => {
-    if (!state.me) { $('btn-login').click(); return; }
-    openStatusList();
-    $('panel-close').focus();
-  });
-  $('arc-records')?.addEventListener('click', () => {
-    if (!state.me) { $('btn-login').click(); return; }
-    openMyPage();
-    $('panel-close').focus();
+  $('archive-status')?.addEventListener('change', () => loadArchiveRecords());
+  $('archive-keyword')?.addEventListener('input', () => {
+    window.clearTimeout(archiveSearchTimer);
+    archiveSearchTimer = window.setTimeout(() => loadArchiveRecords(), 300);
   });
   $('arc-back')?.addEventListener('click', () => showGuildView('hall'));
   $('nav-post')?.addEventListener('click', () => {
