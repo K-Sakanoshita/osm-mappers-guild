@@ -2016,7 +2016,7 @@ if (document.querySelector?.('.guild-nav')) {
     $('panel-close').focus();
   });
   $('arc-back')?.addEventListener('click', () => showGuildView('hall'));
-  $('nav-post').addEventListener('click', () => {
+  $('nav-post')?.addEventListener('click', () => {
     if (!state.me) { $('btn-login').click(); return; }
     openForm(null);
     $('panel-close').focus();
