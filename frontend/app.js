@@ -1868,10 +1868,12 @@ function setGuildRoom(room, targetArea = null) {
 if (document.querySelector?.('.guild-nav')) {
   $('nav-quest-admin')?.addEventListener('click', () => {
     openGuildAdmin('quests');
+    $('guild-admin-nav').open = false;
     $('panel-close').focus();
   });
   $('nav-mapper-admin')?.addEventListener('click', () => {
     openGuildAdmin('mappers');
+    $('guild-admin-nav').open = false;
     $('panel-close').focus();
   });
   $('nav-board').addEventListener('click', () => {

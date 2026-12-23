@@ -432,14 +432,12 @@ a.btn { display: inline-flex; align-items: center; }
   .guild-map-mode:not(.guild-map-list-open) #request-results { display: none; }
 }
 
-.guild-admin-nav:not([hidden]) { display: flex; gap: 5px; }
 .guild-admin-list { display: grid; gap: 10px; margin-block: 12px; }
 .guild-admin-item { border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
 .guild-admin-item p { margin: 4px 0 8px; }
 .guild-admin-item button { min-height: 44px; margin-inline-end: 6px; }
 
 @media (max-width: 860px) {
-  .guild-admin-nav:not([hidden]) { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
 }
 
 @media (861px <= width <= 1000px) {
@@ -503,7 +501,6 @@ a.btn { display: inline-flex; align-items: center; }
 .reception-menu button::before { content: "\25B6 "; color: var(--gold); }
 .reception-menu button[aria-pressed="true"]::before { color: var(--wood); }
 .reception-admin-heading { color: #f5dfb7; font: 600 12px var(--heading-font); padding: 6px 4px 0; }
-.reception .guild-admin-nav:not([hidden]) { display: grid; gap: 6px; }
 @media (max-width: 860px) {
   .reception { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .guild-home .reception .guild-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -526,9 +523,10 @@ a.btn { display: inline-flex; align-items: center; }
   .guild-home .reception-message { font-size: 12.5px; line-height: 1.55; padding: 8px 10px; }
   .guild-home .reception .reception-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .guild-home .reception-menu button { text-align: center; padding: 7px 6px; font-size: 13px; }
-  .guild-home .reception .guild-admin-nav { grid-column: 1 / -1; }
-  .guild-home .reception .guild-admin-nav:not([hidden]) { grid-template-columns: 1fr 1fr; }
 }
 
 /* Brand title links back to the guild home (2026-12-24). */
 a.brand { text-decoration: none; color: inherit; }
+
+/* Admin hamburger menu in the header (2026-12-24). */
+.admin-menu .hamburger-icon { font-size: 17px; line-height: 1; }
