@@ -517,3 +517,15 @@ a.btn { display: inline-flex; align-items: center; }
   .guild-map-mode .request-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 12px; }
   .guild-map-mode .request-card { margin: 0; }
 }
+
+/* Compact reception on phones (2026-12-24): thumbnail art, two-column commands. */
+@media (max-width: 860px) {
+  .guild-home .reception { grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 10px; padding: 10px 12px; }
+  .guild-home .reception-art { width: 104px; height: 100%; max-height: 176px; object-fit: cover; }
+  .guild-home .reception-side { gap: 8px; }
+  .guild-home .reception-message { font-size: 12.5px; line-height: 1.55; padding: 8px 10px; }
+  .guild-home .reception .reception-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .guild-home .reception-menu button { text-align: center; padding: 7px 6px; font-size: 13px; }
+  .guild-home .reception .guild-admin-nav { grid-column: 1 / -1; }
+  .guild-home .reception .guild-admin-nav:not([hidden]) { grid-template-columns: 1fr 1fr; }
+}
