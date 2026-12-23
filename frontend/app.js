@@ -864,29 +864,30 @@ function showGuildView(view) {
   document.body.classList.toggle('view-hall', view === 'hall');
   document.body.classList.toggle('view-reception', view === 'reception');
   document.body.classList.toggle('view-archive', view === 'archive');
-  if (view === 'hall') map?.resize();
+  $('room-tab-hall')?.setAttribute('aria-pressed', String(view === 'hall'));
+  $('room-tab-reception')?.setAttribute('aria-pressed', String(view === 'reception'));
+  $('room-tab-archive')?.setAttribute('aria-pressed', String(view === 'archive'));
+  if (view === 'reception') map?.resize();
 }
 
-async function openRumors() {
-  openPanel('<h2>噂</h2><p class="hint">読み込み中…</p>');
-  const panel = panelRevision;
+async function loadHallRumors() {
+  const box = $('hall-rumors');
+  if (!box) return;
   try {
     const data = await api('/rumors?limit=20');
-    if (panelRevision !== panel) return;
     const rows = data.rumors || [];
-    openPanel(`<h2>噂</h2>
-      <p class="hint">他のマッパーのクエスト達成状況です。</p>
-      ${rows.length === 0 ? '<p>まだ噂はありません。</p>' : rows.map((x) => `
-        <button class="mypage-card" type="button" data-request-id="${Number(x.request_id)}">
-          <strong>${esc(x.mapper_name)} さんが『${esc(x.request_title)}』を達成しました</strong>
-          <span class="mypage-card-meta">${esc(formatStatusDate(x.approved_at))}</span>
-        </button>`).join('')}`);
-    $('panel-content').querySelectorAll('[data-request-id]').forEach((button) => {
+    box.innerHTML = rows.length === 0
+      ? '<p class="hint">まだ達成したクエストはありません。</p>'
+      : rows.map((x) => `
+        <button class="rumor-note" type="button" data-request-id="${Number(x.request_id)}">
+          <span>${esc(x.mapper_name)} さんが『${esc(x.request_title)}』を達成しました</span>
+          <span class="rumor-date">${esc(formatStatusDate(x.approved_at))}</span>
+        </button>`).join('');
+    box.querySelectorAll('[data-request-id]').forEach((button) => {
       button.addEventListener('click', () => openDetail(Number(button.dataset.requestId)));
     });
   } catch (e) {
-    if (panelRevision !== panel) return;
-    openPanel('<h2>噂</h2><p>噂を取得できませんでした。' + esc(e.message) + '</p>');
+    box.innerHTML = '<p class="hint">掲示板を読み込めませんでした。</p>';
   }
 }
 
@@ -1990,18 +1991,26 @@ if (document.querySelector?.('.guild-nav')) {
     document.body.classList.toggle('guild-map-list-open', open);
     map?.resize();
   });
-  $('nav-record').addEventListener('click', () => {
+  $('nav-record')?.addEventListener('click', () => {
     if (!state.me) { $('btn-login').click(); return; }
     openStatusList();
     $('panel-close').focus();
   });
-  $('nav-rumors')?.addEventListener('click', () => { openRumors(); $('panel-close').focus(); });
-  $('nav-reception')?.addEventListener('click', () => showGuildView('reception'));
-  $('nav-archive')?.addEventListener('click', () => showGuildView('archive'));
-  $('rec-board')?.addEventListener('click', () => { showGuildView('hall'); setGuildRoom('board'); });
+  $('nav-rumors')?.addEventListener('click', () => {
+    loadHallRumors();
+    document.querySelector('.hall-board')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('room-tab-hall')?.addEventListener('click', () => showGuildView('hall'));
+  $('room-tab-reception')?.addEventListener('click', () => showGuildView('reception'));
+  $('room-tab-archive')?.addEventListener('click', () => showGuildView('archive'));
   $('rec-post')?.addEventListener('click', () => {
     if (!state.me) { $('btn-login').click(); return; }
     openForm(null);
+    $('panel-close').focus();
+  });
+  $('rec-report')?.addEventListener('click', () => {
+    if (!state.me) { $('btn-login').click(); return; }
+    openStatusList();
     $('panel-close').focus();
   });
   $('rec-back')?.addEventListener('click', () => showGuildView('hall'));
@@ -2026,6 +2035,7 @@ if (document.querySelector?.('.guild-nav')) {
 if (document.querySelector?.('.guild-nav')) {
   loadRequests();
   loadDailyQuest();
+  loadHallRumors();
 }
 loadMe().then(() => {
   const search = window.location?.search;

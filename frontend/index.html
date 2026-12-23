@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261224-10">
+<link rel="stylesheet" href="./style.css?v=20261224-13">
 </head>
 <body class="guild-home guild-board-mode view-hall">
 <header class="app-header">
@@ -45,45 +45,38 @@
   </div>
 </header>
 
+<nav class="room-tabs" aria-label="部屋の移動">
+  <button id="room-tab-hall" type="button" aria-pressed="true">ギルドホール</button>
+  <button id="room-tab-reception" type="button" aria-pressed="false">受付</button>
+  <button id="room-tab-archive" type="button" aria-pressed="false">資料室</button>
+</nav>
+
 <section class="hall" aria-label="ギルドホール">
   <img class="hall-art" src="./art/guild-hall.png" width="800" height="600" alt="ギルドホールの全景">
   <div class="hall-side">
-    <nav class="guild-nav room-menu" aria-label="ギルド内メニュー">
-      <button id="nav-board" type="button" aria-pressed="true" title="依頼一覧を表示">依頼を受ける</button>
-      <button id="nav-map" type="button" aria-pressed="false" title="地図で依頼を探す">地図で探す</button>
-      <button id="nav-record" type="button" title="自分が受けたクエストの状況を見る">達成状況を確認する</button>
-      <button id="nav-rumors" type="button" title="他のマッパーの達成状況を聞く">噂を聞く</button>
-      <button id="nav-reception" type="button" title="受付へ移動する">受付へ</button>
-      <button id="nav-archive" type="button" title="資料室へ移動する">資料室へ</button>
+    <nav class="room-menu" aria-label="ギルドホールメニュー">
+      <button id="nav-rumors" type="button" title="掲示板の達成クエストを見る">噂を聞く</button>
     </nav>
+  </div>
+  <div class="hall-board">
+    <h2>掲示板</h2>
+    <div id="hall-rumors" class="hall-rumors"><p class="hint">読み込み中…</p></div>
   </div>
 </section>
 
 <section class="reception reception-view" aria-label="受付">
-  <img class="reception-art" src="./art/guild-reception.png" width="800" height="600" alt="ギルドホールの受付">
-  <div class="reception-side">
-    <p class="reception-message">いらっしゃいませ、ギルドホールへようこそ。依頼を受けたい方も、依頼を掲示したい方も、こちらで承ります。</p>
-    <nav class="room-menu" aria-label="受付メニュー">
-      <button id="rec-board" type="button">依頼を受ける</button>
-      <button id="rec-post" type="button">依頼を掲示する</button>
-      <button id="rec-back" type="button">ギルドホールに戻る</button>
-    </nav>
+  <div class="reception-head">
+    <img class="reception-art" src="./art/guild-reception.png" width="800" height="600" alt="ギルドホールの受付">
+    <div class="reception-side">
+      <p class="reception-message">いらっしゃいませ、ギルドホールへようこそ。クエストを受けるのも、作業の報告も、こちらで承ります。</p>
+      <nav class="guild-nav room-menu" aria-label="受付メニュー">
+        <button id="nav-board" type="button" aria-pressed="true" title="依頼一覧を表示">依頼を受ける</button>
+        <button id="nav-map" type="button" aria-pressed="false" title="地図で探す">地図で探す</button>
+        <button id="rec-post" type="button">依頼を掲示する</button>
+        <button id="rec-report" type="button">報告する</button>
+      </nav>
+    </div>
   </div>
-</section>
-
-<section class="archive-view" aria-label="資料室">
-  <div class="archive-inner">
-    <img src="./art/ledger.svg" width="68" height="49" alt="">
-    <h2>資料室</h2>
-    <p class="archive-message">自分の記録と達成状況をしまってある部屋です。</p>
-    <nav class="room-menu" aria-label="資料室メニュー">
-      <button id="arc-status" type="button">達成状況を確認する</button>
-      <button id="arc-records" type="button">記録室を開く</button>
-      <button id="arc-back" type="button">ギルドホールに戻る</button>
-    </nav>
-  </div>
-</section>
-
 <main class="layout">
   <aside class="sidebar" aria-labelledby="request-list-heading">
     <h2 id="request-list-heading" class="list-heading" tabindex="-1">依頼掲示板</h2>
@@ -215,6 +208,21 @@
     <p id="map-status" class="map-status" role="status" hidden></p>
   </section>
 </main>
+</section>
+
+<section class="archive-view" aria-label="資料室">
+  <div class="archive-inner">
+    <img src="./art/ledger.svg" width="68" height="49" alt="">
+    <h2>資料室</h2>
+    <p class="archive-message">自分の記録と達成状況をしまってある部屋です。</p>
+    <nav class="room-menu" aria-label="資料室メニュー">
+      <button id="arc-status" type="button">達成状況を確認する</button>
+      <button id="arc-records" type="button">記録室を開く</button>
+    </nav>
+  </div>
+</section>
+
+
 
 <div id="panel" class="panel" role="region" aria-label="ギルドの詳細パネル" hidden>
   <button id="panel-close" class="panel-close" type="button" aria-label="閉じる">×</button>
@@ -236,6 +244,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261224-3"></script>
+<script src="./app.js?v=20261224-5"></script>
 </body>
 </html>

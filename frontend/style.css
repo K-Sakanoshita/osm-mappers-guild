@@ -549,8 +549,7 @@ a.brand { text-decoration: none; color: inherit; }
 .room-menu button::before { content: "\25B6 "; color: var(--gold); }
 .room-menu button[aria-pressed="true"]::before { color: var(--wood); }
 .reception-view, .archive-view { display: none; }
-body.view-reception .hall, body.view-archive .hall,
-body.view-reception .layout, body.view-archive .layout { display: none; }
+body.view-reception .hall, body.view-archive .hall { display: none; }
 body.view-reception .reception-view { display: grid; }
 body.view-archive .archive-view { display: block; }
 .archive-view {
@@ -573,3 +572,45 @@ body.view-archive .archive-view { display: block; }
 
 /* Rooms fill the screen height when open (2026-12-24). */
 body.view-reception .reception-view, body.view-archive .archive-view { flex: 1; }
+
+/* Room tabs: always-visible movement between hall / reception / archive (2026-12-24). */
+.room-tabs {
+  display: flex; gap: 8px; padding: 10px 22px;
+  background: #241611; border-bottom: 2px solid var(--gold);
+}
+.room-tabs button { flex: 1; max-width: 220px; padding: 9px 10px; font-size: 15px; }
+.room-tabs button[aria-pressed="true"] {
+  background: linear-gradient(180deg, #fff6dd, #f2d492);
+  color: var(--wood); border-color: #8a5a21; font-weight: 700;
+}
+@media (max-width: 860px) {
+  .room-tabs { padding: 8px 12px; }
+  .room-tabs button { max-width: none; font-size: 14px; }
+  .guild-home .hall .room-menu { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Reception hosts the request board/map; the hall board shows achievements (2026-12-24). */
+body.view-reception .reception-view { display: flex; flex-direction: column; padding: 0; }
+.reception-head {
+  display: grid; grid-template-columns: minmax(0, 540px) minmax(0, 1fr);
+  gap: 18px; align-items: start; padding: 18px 22px 0;
+}
+.reception-view .layout { flex: 1; min-height: 0; }
+.hall-board {
+  grid-column: 1 / -1; background: #5d3d24;
+  border: 2px solid var(--gold); border-radius: 8px; padding: 14px 16px;
+}
+.hall-board h2 { color: #f5dfb7; margin: 0 0 10px; font-family: var(--heading-font); font-size: 19px; }
+.hall-rumors { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.hall-rumors .hint { color: #f5dfb7; margin: 0; }
+.rumor-note {
+  background: linear-gradient(180deg, #fff8e6, #f7e8c8); color: var(--ink);
+  border: 1px solid #c8a25e; border-radius: 4px; padding: 10px 12px;
+  text-align: left; display: grid; gap: 4px;
+  box-shadow: 0 2px 5px rgba(0,0,0,.35); white-space: normal;
+}
+.rumor-date { color: var(--muted); font-size: 12px; }
+@media (max-width: 860px) {
+  .reception-head { grid-template-columns: 104px minmax(0, 1fr); gap: 10px; padding: 10px 12px 0; }
+  .hall-rumors { grid-template-columns: minmax(0, 1fr); }
+}
