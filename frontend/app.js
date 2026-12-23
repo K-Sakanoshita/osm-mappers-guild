@@ -859,6 +859,37 @@ function formatStatusDate(value) {
   return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo', dateStyle: 'medium' });
 }
 
+
+function showGuildView(view) {
+  document.body.classList.toggle('view-hall', view === 'hall');
+  document.body.classList.toggle('view-reception', view === 'reception');
+  document.body.classList.toggle('view-archive', view === 'archive');
+  if (view === 'hall') map?.resize();
+}
+
+async function openRumors() {
+  openPanel('<h2>噂</h2><p class="hint">読み込み中…</p>');
+  const panel = panelRevision;
+  try {
+    const data = await api('/rumors?limit=20');
+    if (panelRevision !== panel) return;
+    const rows = data.rumors || [];
+    openPanel(`<h2>噂</h2>
+      <p class="hint">他のマッパーのクエスト達成状況です。</p>
+      ${rows.length === 0 ? '<p>まだ噂はありません。</p>' : rows.map((x) => `
+        <button class="mypage-card" type="button" data-request-id="${Number(x.request_id)}">
+          <strong>${esc(x.mapper_name)} さんが『${esc(x.request_title)}』を達成しました</strong>
+          <span class="mypage-card-meta">${esc(formatStatusDate(x.approved_at))}</span>
+        </button>`).join('')}`);
+    $('panel-content').querySelectorAll('[data-request-id]').forEach((button) => {
+      button.addEventListener('click', () => openDetail(Number(button.dataset.requestId)));
+    });
+  } catch (e) {
+    if (panelRevision !== panel) return;
+    openPanel('<h2>噂</h2><p>噂を取得できませんでした。' + esc(e.message) + '</p>');
+  }
+}
+
 async function openStatusList() {
   if (!state.me) { toast('ログインが必要です'); return; }
   clearPickedArea();
@@ -1964,6 +1995,27 @@ if (document.querySelector?.('.guild-nav')) {
     openStatusList();
     $('panel-close').focus();
   });
+  $('nav-rumors')?.addEventListener('click', () => { openRumors(); $('panel-close').focus(); });
+  $('nav-reception')?.addEventListener('click', () => showGuildView('reception'));
+  $('nav-archive')?.addEventListener('click', () => showGuildView('archive'));
+  $('rec-board')?.addEventListener('click', () => { showGuildView('hall'); setGuildRoom('board'); });
+  $('rec-post')?.addEventListener('click', () => {
+    if (!state.me) { $('btn-login').click(); return; }
+    openForm(null);
+    $('panel-close').focus();
+  });
+  $('rec-back')?.addEventListener('click', () => showGuildView('hall'));
+  $('arc-status')?.addEventListener('click', () => {
+    if (!state.me) { $('btn-login').click(); return; }
+    openStatusList();
+    $('panel-close').focus();
+  });
+  $('arc-records')?.addEventListener('click', () => {
+    if (!state.me) { $('btn-login').click(); return; }
+    openMyPage();
+    $('panel-close').focus();
+  });
+  $('arc-back')?.addEventListener('click', () => showGuildView('hall'));
   $('nav-post').addEventListener('click', () => {
     if (!state.me) { $('btn-login').click(); return; }
     openForm(null);

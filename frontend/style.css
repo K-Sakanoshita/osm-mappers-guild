@@ -530,3 +530,46 @@ a.brand { text-decoration: none; color: inherit; }
 
 /* Admin hamburger menu in the header (2026-12-24). */
 .admin-menu .hamburger-icon { font-size: 17px; line-height: 1; }
+
+/* Rooms: hall / reception / archive are separate views (2026-12-24). */
+.hall {
+  display: grid; grid-template-columns: minmax(0, 540px) minmax(0, 1fr);
+  gap: 18px; align-items: start; padding: 18px 22px;
+  background: linear-gradient(180deg, #38251e, #2e1d16);
+  border-bottom: 2px solid var(--gold);
+}
+.hall-art {
+  width: 100%; height: auto; display: block;
+  border: 2px solid var(--gold); border-radius: 8px;
+  image-rendering: pixelated; background: var(--wood);
+}
+.hall-side { display: grid; gap: 12px; min-width: 0; }
+.room-menu { display: grid; gap: 6px; }
+.room-menu button { text-align: left; padding: 8px 14px; white-space: normal; }
+.room-menu button::before { content: "\25B6 "; color: var(--gold); }
+.room-menu button[aria-pressed="true"]::before { color: var(--wood); }
+.reception-view, .archive-view { display: none; }
+body.view-reception .hall, body.view-archive .hall,
+body.view-reception .layout, body.view-archive .layout { display: none; }
+body.view-reception .reception-view { display: grid; }
+body.view-archive .archive-view { display: block; }
+.archive-view {
+  padding: 26px 22px;
+  background: linear-gradient(180deg, #38251e, #2e1d16);
+  border-bottom: 2px solid var(--gold);
+}
+.archive-inner { max-width: 560px; margin: 0 auto; display: grid; gap: 12px; justify-items: start; }
+.archive-inner h2 { color: #f5dfb7; margin: 0; font-family: var(--heading-font); }
+.archive-message { margin: 0; color: #fff6e3; }
+.archive-view .room-menu { width: 100%; }
+@media (max-width: 860px) {
+  .hall { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .hall-art { height: 132px; object-fit: cover; }
+  .guild-home .hall .room-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .guild-home .hall .room-menu button { text-align: center; padding: 7px 6px; font-size: 13px; }
+  .guild-home .reception-view .room-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .guild-home .reception-view .room-menu button { text-align: center; padding: 7px 6px; font-size: 13px; }
+}
+
+/* Rooms fill the screen height when open (2026-12-24). */
+body.view-reception .reception-view, body.view-archive .archive-view { flex: 1; }

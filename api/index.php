@@ -714,6 +714,32 @@ function route(PDO $db, array $config, string $method, string $route): void
             ? present_request($request, request_assignment_counts($db, (int)$id)) : null]);
     }
 
+    if ($route === '/rumors' && $method === 'GET') {
+        header('Cache-Control: no-store');
+        $viewer = current_user($db);
+        $limit = min(50, max(1, (int)($_GET['limit'] ?? 20)));
+        $sql = "SELECT u.display_name AS mapper_name, r.id AS request_id, r.title AS request_title, e.created_at AS approved_at
+                FROM review_events e
+                JOIN assignments a ON a.id = e.assignment_id
+                JOIN users u ON u.id = a.user_id
+                JOIN requests r ON r.id = e.request_id
+                WHERE e.event_type = 'approve'";
+        $args = [];
+        if ($viewer) {
+            $sql .= ' AND a.user_id != ?';
+            $args[] = (int)$viewer['id'];
+        }
+        $sql .= ' ORDER BY e.created_at DESC, e.id DESC LIMIT ' . $limit;
+        $stmt = $db->prepare($sql);
+        $stmt->execute($args);
+        $rows = $stmt->fetchAll();
+        foreach ($rows as &$row) {
+            $row['request_id'] = (int)$row['request_id'];
+        }
+        unset($row);
+        out(['rumors' => $rows]);
+    }
+
     if ($route === '/health' && $method === 'GET') {
         out(['ok' => true]);
     }
