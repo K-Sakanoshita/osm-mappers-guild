@@ -479,6 +479,7 @@ a.btn { display: inline-flex; align-items: center; }
 .board-daily-quest ol { padding-inline-start: 1.5em; }
 .guild-map-mode .board-daily-quest { display: none; }
 
+
 /* Reception counter: the main menu lives at the reception (2026-12-24). */
 .reception {
   display: grid; grid-template-columns: minmax(0, 540px) minmax(0, 1fr);
@@ -499,7 +500,7 @@ a.btn { display: inline-flex; align-items: center; }
 }
 .reception-menu { display: grid; gap: 6px; }
 .reception-menu button { text-align: left; padding: 8px 14px; white-space: normal; }
-.reception-menu button::before { content: "▶ "; color: var(--gold); }
+.reception-menu button::before { content: "\25B6 "; color: var(--gold); }
 .reception-menu button[aria-pressed="true"]::before { color: var(--wood); }
 .reception-admin-heading { color: #f5dfb7; font: 600 12px var(--heading-font); padding: 6px 4px 0; }
 .reception .guild-admin-nav:not([hidden]) { display: grid; gap: 6px; }
@@ -508,16 +509,11 @@ a.btn { display: inline-flex; align-items: center; }
   .guild-home .reception .guild-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
 
-/* Reception layout revision (2026-12-24): menu under the image, not beside it. */
-.reception { grid-template-columns: minmax(0, 1fr); justify-items: center; }
-.reception-art { max-width: 680px; }
-.reception-side { width: 100%; max-width: 980px; }
-.reception-menu { display: flex; flex-wrap: wrap; }
-.reception-menu > button { flex: 1 1 180px; text-align: center; }
-.reception .guild-admin-nav:not([hidden]) { display: flex; flex-wrap: wrap; flex-basis: 100%; align-items: center; }
-.reception .guild-admin-nav > button { flex: 1 1 160px; }
-.reception-admin-heading { padding: 0 4px; }
-
-/* Reception size fix (2026-12-24): keep the artwork compact. */
-.reception-art { max-width: 400px; }
-.reception { padding: 12px 16px; }
+/* Map room without a side column (2026-12-24): search and results go under the map. */
+@media (min-width: 861px) {
+  .guild-map-mode .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .guild-map-mode .map-wrap { order: 1; }
+  .guild-map-mode .sidebar { order: 2; max-height: 38vh; border-right: 0; border-top: 1px solid var(--border); }
+  .guild-map-mode .request-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 12px; }
+  .guild-map-mode .request-card { margin: 0; }
+}
