@@ -631,3 +631,9 @@ body.view-reception .reception-view { display: flex; flex-direction: column; pad
 .count-rank { font-weight: 700; color: var(--gold-dark, #8a5a21); min-width: 22px; text-align: right; }
 .count-name { flex: 1; font-weight: 600; }
 .count-num { font-variant-numeric: tabular-nums; }
+
+/* Rooms: each view must shrink so its inner area can scroll (2026-12-24). */
+body.view-reception .reception-view { min-height: 0; }
+.reception-head { flex: none; }
+body.view-hall .hall { flex: 1; min-height: 0; overflow-y: auto; }
+body.view-archive .archive-view { min-height: 0; overflow-y: auto; }
