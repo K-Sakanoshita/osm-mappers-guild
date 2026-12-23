@@ -7,14 +7,14 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261224-5">
+<link rel="stylesheet" href="./style.css?v=20261224-6">
 </head>
 <body class="guild-home guild-board-mode">
 <header class="app-header">
-  <div class="brand guild-brand">
+  <a class="brand guild-brand" href="./" aria-label="ギルドホールを開く">
     <img src="./art/guild-crest.svg" width="44" height="50" alt="">
     <div><h1>ギルドホール</h1><p class="tagline">OSM Mappers Guild</p></div>
-  </div>
+  </a>
   <div class="header-actions">
     <button id="btn-login" class="btn" type="button">OSMでログイン</button>
     <details id="account-menu" class="account-menu" hidden>

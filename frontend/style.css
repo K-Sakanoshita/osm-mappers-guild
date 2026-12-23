@@ -529,3 +529,6 @@ a.btn { display: inline-flex; align-items: center; }
   .guild-home .reception .guild-admin-nav { grid-column: 1 / -1; }
   .guild-home .reception .guild-admin-nav:not([hidden]) { grid-template-columns: 1fr 1fr; }
 }
+
+/* Brand title links back to the guild home (2026-12-24). */
+a.brand { text-decoration: none; color: inherit; }
