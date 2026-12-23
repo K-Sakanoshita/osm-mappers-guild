@@ -29,6 +29,11 @@
         <option value="cancelled">取消</option>
       </select>
     </label>
+    <div id="bulk-delete" hidden>
+      <label><input type="checkbox" id="bulk-select-all"> すべて選択</label>
+      <span id="bulk-delete-count" role="status"></span>
+      <button id="bulk-delete-button" class="btn btn-danger" type="button" disabled>選択した申請データを削除</button>
+    </div>
     <ul id="items"></ul>
     <button id="more" class="btn" type="button" hidden>さらに読み込む</button>
     <details id="quest-editor">

@@ -37,6 +37,7 @@ jobs:
           node tests/mypage_test.cjs
           node tests/changeset_picker_test.cjs
           node tests/request_map_test.cjs
+          node tests/submissions_bulk_delete_test.cjs
           python3 tests/likes_migration_test.py
       - name: Run PHP API smoke tests
         run: bash tests/run_smoke_test.sh

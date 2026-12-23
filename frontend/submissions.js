@@ -12,6 +12,7 @@ if (recordMode) {
   $('status').add(new Option('承認済み', 'approved'));
   $('status').add(new Option('確認済み', 'completed'));
   $('quest-editor').hidden = true;
+  $('bulk-delete').hidden = false;
 }
 if (window.parent !== window && pageParams.get('embed') === '1') {
   $('submission-page-header').hidden = true;
@@ -41,6 +42,8 @@ let map;
 const comparisonMarkers = [];
 const selection = new Map();
 let publishingQuest = false;
+const deleteSelection = new Map();
+let deletingRecords = false;
 
 async function api(path, body, method = 'PATCH') {
   const options = { credentials: 'include' };
@@ -100,6 +103,18 @@ function renderSelection() {
   $('publish-quest').disabled = publishingQuest || !selection.size;
 }
 
+function renderBulkDelete() {
+  if (!recordMode) return;
+  const boxes = [...$('items').querySelectorAll('[data-record-id]')];
+  const checked = boxes.filter(box => box.checked).length;
+  const all = $('bulk-select-all');
+  all.checked = boxes.length > 0 && checked === boxes.length;
+  all.indeterminate = checked > 0 && checked < boxes.length;
+  all.disabled = deletingRecords;
+  $('bulk-delete-count').textContent = deleteSelection.size ? `${deleteSelection.size}件を選択中` : '';
+  $('bulk-delete-button').disabled = deletingRecords || !deleteSelection.size;
+}
+
 function addQueueRow(row) {
   const li = appendItem($('items'), `#${row.id} ${row.name}（${labels[row.status]}）`, row.id);
   if (row.request_id) {
@@ -109,7 +124,23 @@ function addQueueRow(row) {
     link.textContent = 'クエスト #' + row.request_id + ' を開く';
     li.append(' ', link);
   }
-  if (recordMode) return;
+  if (recordMode) {
+    if (deleteSelection.has(row.id)) deleteSelection.set(row.id, Number(row.version));
+    const recordBox = document.createElement('input');
+    recordBox.type = 'checkbox';
+    recordBox.dataset.recordId = row.id;
+    recordBox.dataset.version = row.version;
+    recordBox.setAttribute('aria-label', row.name + 'を削除対象に選択');
+    recordBox.checked = deleteSelection.has(row.id);
+    recordBox.disabled = deletingRecords;
+    recordBox.addEventListener('change', () => {
+      if (recordBox.checked) deleteSelection.set(row.id, Number(recordBox.dataset.version));
+      else deleteSelection.delete(row.id);
+      renderBulkDelete();
+    });
+    li.prepend(recordBox);
+    return;
+  }
   if (row.status !== 'pending') {
     selection.delete(row.id);
     return;
@@ -173,7 +204,10 @@ async function showList(more = false) {
   if ($('status').value) params.set('status', $('status').value);
   if (more && nextBefore) params.set('before', nextBefore);
   $('more').hidden = true;
-  if (!more) $('items').replaceChildren();
+  if (!more) {
+    deleteSelection.clear();
+    $('items').replaceChildren();
+  }
   try {
     const data = await api(endpoint + '?' + params);
     if (revision !== listRevision) return;
@@ -181,6 +215,7 @@ async function showList(more = false) {
     $('more').hidden = !nextBefore;
     for (const row of data.submissions) addQueueRow(row);
     renderSelection();
+    renderBulkDelete();
     if (!more && !data.submissions.length) {
       appendItem($('items'), $('status').value === 'published' ? '作成済みのクエストはありません' : '該当する候補はありません');
     }
@@ -399,6 +434,47 @@ form.addEventListener('submit', async event => {
 });
 
 for (const name of ['latitude', 'longitude']) fields[name].addEventListener('change', showPoint);
+$('bulk-select-all').addEventListener('change', event => {
+  if (deletingRecords) return;
+  for (const box of $('items').querySelectorAll('[data-record-id]')) {
+    box.checked = event.target.checked;
+    if (box.checked) deleteSelection.set(Number(box.dataset.recordId), Number(box.dataset.version));
+    else deleteSelection.delete(Number(box.dataset.recordId));
+  }
+  renderBulkDelete();
+});
+
+$('bulk-delete-button').addEventListener('click', async () => {
+  if (deletingRecords || !deleteSelection.size) return;
+  const targets = [...deleteSelection.entries()];
+  if (!confirm(`選択した${targets.length}件の申請データを削除しますか？ 削除は元に戻せません。`)) return;
+  deletingRecords = true;
+  renderBulkDelete();
+  for (const box of $('items').querySelectorAll('[data-record-id]')) box.disabled = true;
+  let deleted = 0;
+  let failed = 0;
+  for (const [id, version] of targets) {
+    try {
+      await api(endpoint + '/' + id, { action: 'delete_record', version });
+      deleteSelection.delete(id);
+      deleted++;
+      if (current && current.id === id) {
+        current = null;
+        form.reset();
+        $('record').hidden = true;
+      }
+    } catch {
+      failed++;
+    }
+  }
+  deletingRecords = false;
+  await showList().catch(error => notice(error.message));
+  renderBulkDelete();
+  notice(failed
+    ? `${deleted}件の申請データを削除しました。${failed}件は削除できませんでした（状態が変わった可能性があります）`
+    : `${deleted}件の申請データを削除しました`);
+});
+
 $('status').addEventListener('change', () => showList().catch(error => notice(error.message)));
 $('more').addEventListener('click', () => showList(true).catch(error => notice(error.message)));
 
