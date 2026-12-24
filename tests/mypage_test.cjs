@@ -37,7 +37,7 @@ vm.createContext(context); vm.runInContext(fs.readFileSync('frontend/app.js','ut
   assert.equal(el('account-menu').open, false);
   assert(calls.some(x=>x.includes('participating=me')));
   assert(!calls.some(x=>x.includes('owner=me')));
-  assert.match(el('panel-content').innerHTML,/&lt;利用者&gt;/);
+  assert.match(el('page-view-content').innerHTML,/&lt;利用者&gt;/);
   assert.match(el('record-list').innerHTML,/参加した依頼/);
   assert.match(el('record-list').innerHTML,/確認待ち[\s\S]*依頼全体 作業中/);
   await el('record-tab-owner').click();
@@ -46,13 +46,13 @@ vm.createContext(context); vm.runInContext(fs.readFileSync('frontend/app.js','ut
   await el('record-more').click();
   assert.match(el('record-list').innerHTML,/&lt;自分の依頼&gt;[\s\S]*以前の自分の依頼/);
   assert.equal(el('record-more').hidden, true);
-  assert.match(el('panel-content').innerHTML,/id="btn-new-request"/);
+  assert.match(el('page-view-content').innerHTML,/id="btn-new-request"/);
   el('btn-new-request').click();
   assert.match(el('form-view-content').innerHTML,/id="request-form"/);
   deferred={}; const pending=el('btn-mypage').click(); await new Promise(setImmediate);
   vm.runInContext("openPanel('<h2>別画面</h2>')",context);
   el('record-list').innerHTML='保持'; deferred.resolve(); await pending;
-  assert.equal(el('record-list').innerHTML,'保持'); assert.match(el('panel-content').innerHTML,/別画面/);
+  assert.equal(el('record-list').innerHTML,'保持'); assert.match(el('page-view-content').innerHTML,/別画面/);
   deferred=null; await el('btn-mypage').click(); await el('btn-logout').click();
   assert.equal(el('btn-login').hidden,false); assert.equal(el('account-menu').hidden,true); assert.equal(el('panel').hidden,true);
   assert.equal(el('account-image').src, undefined);

@@ -704,3 +704,17 @@ body.guild-form-mode .reception-view .layout { display: none; }
 .form-view-inner { max-width: 920px; margin: 0 auto; }
 .form-view h2 { font-family: var(--heading-font); margin: 4px 0 8px; font-size: 20px; }
 .form-view h3 { margin: 20px 0 8px; font-size: 15px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+
+/* Panel content lives in the main area as a page view, not a side panel (2026-12-24). */
+.page-view { display: none; }
+body.view-page .page-view {
+  display: block; flex: 1; min-height: 0; overflow-y: auto;
+  background: var(--paper); padding: 20px 22px;
+}
+body.view-page .hall, body.view-page .reception-view, body.view-page .archive-view { display: none; }
+.page-view-inner { max-width: 920px; margin: 0 auto; }
+.page-view h2 { font-family: var(--heading-font); margin: 4px 0 8px; font-size: 20px; }
+.page-view h3 { margin: 20px 0 8px; font-size: 15px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.page-view .meta { font-size: 13px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+.page-view p { line-height: 1.7; font-size: 14px; white-space: pre-wrap; }
+.page-view .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }

@@ -584,13 +584,28 @@ function openPanel(html) {
   closeFormAreaPreview();
   hideFormView();
   panelRevision++;
+  const page = $('page-view');
+  if (page) {
+    $('page-view-content').innerHTML = html;
+    page.hidden = false;
+    document.body?.classList?.add('view-page');
+    page.scrollTop = 0;
+    $('page-view-close')?.focus?.();
+    return;
+  }
   $('panel-content').innerHTML = html;
   $('panel').hidden = false;
   $('panel').scrollTop = 0;
 }
+function hidePageView() {
+  const page = $('page-view');
+  if (page) page.hidden = true;
+  document.body?.classList?.remove('view-page');
+}
 function closePanel() {
   closeFormAreaPreview();
   hideFormView();
+  hidePageView();
   panelRevision++;
   $('panel').hidden = true;
   state.detail = null;
@@ -605,6 +620,7 @@ function hideFormView() {
 }
 function openFormView(html) {
   closeFormAreaPreview();
+  hidePageView();
   panelRevision++;
   $('panel').hidden = true;
   if (!document.body.classList.contains('view-reception')) showGuildView('reception');
@@ -612,7 +628,7 @@ function openFormView(html) {
   $('form-view').hidden = false;
   document.body.classList.add('guild-form-mode');
   $('form-view').scrollTop = 0;
-  $('form-view-close')?.focus();
+  $('form-view-close')?.focus?.();
 }
 function closeFormView() {
   closeFormAreaPreview();
@@ -889,6 +905,7 @@ function formatStatusDate(value) {
 
 
 function showGuildView(view) {
+  hidePageView();
   document.body.classList.toggle('view-hall', view === 'hall');
   document.body.classList.toggle('view-reception', view === 'reception');
   document.body.classList.toggle('view-archive', view === 'archive');
@@ -2199,6 +2216,7 @@ if (document.querySelector?.('.guild-nav')) {
     openForm(null);
   });
   $('form-view-close')?.addEventListener('click', () => closeFormView());
+  $('page-view-close')?.addEventListener('click', () => closePanel());
   $('rec-report')?.addEventListener('click', () => {
     if (!state.me) { $('btn-login').click(); return; }
     openStatusList();

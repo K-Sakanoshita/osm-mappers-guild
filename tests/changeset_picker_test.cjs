@@ -73,7 +73,7 @@ vm.runInContext(fs.readFileSync('frontend/app.js', 'utf8'), context);
   assert.match(el('detail-actions').innerHTML, /act-leave/);
   assert.match(el('report-area').innerHTML, /report-fetch-changesets/);
   vm.runInContext("state.detail.request.area = null; renderDetail()", context);
-  assert.match(el('panel-content').innerHTML, /場所を指定しない（世界中）/);
+  assert.match(el('page-view-content').innerHTML, /場所を指定しない（世界中）/);
   mode = 'success';
   await el('report-fetch-changesets').click();
   const worldwideUrl = new URL(requestedUrl);

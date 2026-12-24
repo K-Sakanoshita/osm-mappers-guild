@@ -90,7 +90,7 @@ function fireTimers() {
   assert.match(calls[1].path.pathname, /\/requests\/1$/);
   calls[1].resolve(response({ request: request(1, '詳細依頼'), assignments: [], events: [] }));
   await tick();
-  assert.match(element('panel-content').innerHTML, /詳細依頼/);
+  assert.match(element('page-view-content').innerHTML, /詳細依頼/);
   assert.equal(moves[1][0][0], 135.95);
 
   element('request-list-more').click();
