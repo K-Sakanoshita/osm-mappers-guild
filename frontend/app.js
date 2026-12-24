@@ -1099,6 +1099,7 @@ function renderDetail() {
 
   let html = `
     ${fromRecord ? '<button id="back-to-record" class="btn btn-small" type="button">記録室に戻る</button>' : ''}
+    <img class="detail-art" src="./art/guild-counter.png" width="800" height="600" alt="受付で相談する様子">
     <h2>${esc(r.title)}</h2>
     <div class="meta">
       <span class="badge badge-${r.expired ? 'withdrawn' : esc(r.status)}">${r.expired ? '期限切れ' : esc(STATUS_LABELS[r.status] || r.status)}</span>

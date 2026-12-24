@@ -637,3 +637,10 @@ body.view-reception .reception-view { min-height: 0; }
 .reception-head { flex: none; }
 body.view-hall .hall { flex: 1; min-height: 0; overflow-y: auto; }
 body.view-archive .archive-view { min-height: 0; overflow-y: auto; }
+
+/* Request detail: counter illustration at the top (2026-12-24). */
+.detail-art {
+  width: 100%; height: auto; max-height: 220px; object-fit: cover; object-position: 50% 30%;
+  border: 2px solid var(--gold); border-radius: 8px; image-rendering: pixelated;
+  margin-bottom: 10px; background: var(--wood);
+}
