@@ -693,3 +693,14 @@ body.view-archive .archive-view { min-height: 0; overflow-y: auto; }
   display: block; margin-left: 1em; font-size: 13px; color: var(--muted);
   font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
 }
+
+/* The request form fills the reception main area instead of a side panel (2026-12-24). */
+.form-view { display: none; }
+body.guild-form-mode .form-view {
+  display: block; flex: 1; min-height: 0; overflow-y: auto;
+  background: var(--paper); padding: 20px 22px;
+}
+body.guild-form-mode .reception-view .layout { display: none; }
+.form-view-inner { max-width: 920px; margin: 0 auto; }
+.form-view h2 { font-family: var(--heading-font); margin: 4px 0 8px; font-size: 20px; }
+.form-view h3 { margin: 20px 0 8px; font-size: 15px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }

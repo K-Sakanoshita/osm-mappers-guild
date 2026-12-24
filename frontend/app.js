@@ -254,7 +254,7 @@ function finishPicking() {
   document.body.classList.remove('picking');
   $('pick-controls').hidden = true;
   $('pick-worldwide').hidden = true;
-  $('panel').hidden = false;
+  if ($('request-form')) document.body.classList.add('guild-form-mode');
   map?.resize();
   drawPick();
   updateAreaBox();
@@ -582,6 +582,7 @@ function renderList(requests) {
 let panelRevision = 0;
 function openPanel(html) {
   closeFormAreaPreview();
+  hideFormView();
   panelRevision++;
   $('panel-content').innerHTML = html;
   $('panel').hidden = false;
@@ -589,11 +590,38 @@ function openPanel(html) {
 }
 function closePanel() {
   closeFormAreaPreview();
+  hideFormView();
   panelRevision++;
   $('panel').hidden = true;
   state.detail = null;
   state.editingId = null;
   clearPickedArea();
+}
+
+function hideFormView() {
+  const view = $('form-view');
+  if (view) view.hidden = true;
+  document.body.classList.remove('guild-form-mode');
+}
+function openFormView(html) {
+  closeFormAreaPreview();
+  panelRevision++;
+  $('panel').hidden = true;
+  if (!document.body.classList.contains('view-reception')) showGuildView('reception');
+  $('form-view-content').innerHTML = html;
+  $('form-view').hidden = false;
+  document.body.classList.add('guild-form-mode');
+  $('form-view').scrollTop = 0;
+  $('form-view-close')?.focus();
+}
+function closeFormView() {
+  closeFormAreaPreview();
+  panelRevision++;
+  hideFormView();
+  state.detail = null;
+  state.editingId = null;
+  clearPickedArea();
+  if (state.room === 'map') map?.resize();
 }
 
 function openOverlappingRequests(requests) {
@@ -1577,7 +1605,7 @@ function openForm(existing, adminSearch = null) {
   state.pick.corners = bounds || [];
   state.pick.active = false;
 
-  openPanel(`
+  openFormView(`
     <h2>${existing ? '依頼を編集' : '依頼を掲示する'}</h2>
     ${adminSearch ? '<button class="btn btn-small" id="back-to-quest-admin" type="button">クエスト管理に戻る</button>' : ''}
     <form class="form" id="request-form">
@@ -1649,7 +1677,7 @@ function openForm(existing, adminSearch = null) {
   $('f-pick').addEventListener('click', () => {
     closeFormAreaPreview();
     state.pick.active = true;
-    $('panel').hidden = true;
+    document.body.classList.remove('guild-form-mode');
     $('pick-controls').hidden = false;
     $('pick-worldwide').hidden = false;
     document.body.classList.add('picking');
@@ -2169,8 +2197,8 @@ if (document.querySelector?.('.guild-nav')) {
   $('rec-post')?.addEventListener('click', () => {
     if (!state.me) { $('btn-login').click(); return; }
     openForm(null);
-    $('panel-close').focus();
   });
+  $('form-view-close')?.addEventListener('click', () => closeFormView());
   $('rec-report')?.addEventListener('click', () => {
     if (!state.me) { $('btn-login').click(); return; }
     openStatusList();
@@ -2186,7 +2214,6 @@ if (document.querySelector?.('.guild-nav')) {
   $('nav-post')?.addEventListener('click', () => {
     if (!state.me) { $('btn-login').click(); return; }
     openForm(null);
-    $('panel-close').focus();
   });
 }
 

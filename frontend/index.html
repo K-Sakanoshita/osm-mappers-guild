@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261224-21">
+<link rel="stylesheet" href="./style.css?v=20261224-22">
 </head>
 <body class="guild-home guild-board-mode view-hall">
 <header class="app-header">
@@ -208,6 +208,10 @@
     <p id="map-status" class="map-status" role="status" hidden></p>
   </section>
 </main>
+  <section id="form-view" class="form-view" aria-label="依頼フォーム" hidden>
+    <button id="form-view-close" class="panel-close" type="button" aria-label="閉じる">×</button>
+    <div id="form-view-content" class="form-view-inner"></div>
+  </section>
 </section>
 
 <section class="archive-view" aria-label="資料室">
@@ -259,6 +263,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261224-10"></script>
+<script src="./app.js?v=20261224-11"></script>
 </body>
 </html>
