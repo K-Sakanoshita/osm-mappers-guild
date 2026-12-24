@@ -508,8 +508,8 @@ a.btn { display: inline-flex; align-items: center; }
 
 /* Map room without a side column (2026-12-24): search and results go under the map. */
 @media (min-width: 861px) {
-  .guild-map-mode .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .guild-map-mode .map-wrap { order: 1; }
+  .guild-map-mode .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 35%); }
+  .guild-map-mode .map-wrap { order: 1; min-height: 0; }
   .guild-map-mode .sidebar { order: 2; max-height: 38vh; border-right: 0; border-top: 1px solid var(--border); }
   .guild-map-mode .request-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 12px; }
   .guild-map-mode .request-card { margin: 0; }
@@ -590,7 +590,7 @@ body.view-reception .reception-view, body.view-archive .archive-view { flex: 1; 
 }
 
 /* Reception hosts the request board/map; the hall board shows achievements (2026-12-24). */
-body.view-reception .reception-view { display: flex; flex-direction: column; padding: 0; }
+body.view-reception .reception-view { display: flex; flex-direction: column; padding: 0; align-items: stretch; }
 .reception-head {
   display: grid; grid-template-columns: minmax(0, 540px) minmax(0, 1fr);
   gap: 18px; align-items: start; padding: 18px 22px 0;
