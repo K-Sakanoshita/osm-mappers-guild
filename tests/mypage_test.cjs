@@ -6,7 +6,7 @@ const map = { on() {}, addControl() {}, getSource() {}, fitBounds() {}, resize()
 const calls = [];
 let deferred = null;
 const response = (data) => ({ok:true, json: async () => data});
-const context = { document: { addEventListener() {}, getElementById:el, querySelectorAll:()=>[], body:{classList:{add(){},remove(){}}}}, window:{}, maplibregl:{Map:function(){return map;},NavigationControl:function(){}}, URLSearchParams, setTimeout(){}, fetch: async (url, options={}) => {
+const context = { document: { addEventListener() {}, getElementById:el, querySelectorAll:()=>[], body:{classList:{_set:new Set(),add(c){this._set.add(c)},remove(c){this._set.delete(c)},toggle(c,f){if(f===undefined)f=!this._set.has(c);if(f)this._set.add(c);else this._set.delete(c)},contains(c){return this._set.has(c)}}}}, window:{}, maplibregl:{Map:function(){return map;},NavigationControl:function(){}}, URLSearchParams, setTimeout(){}, fetch: async (url, options={}) => {
   calls.push(url);
   if (url.endsWith('/me')) return response({user:{id:1,osm_user_id:10,display_name:'<利用者>'},csrf_token:'token',categories:[]});
   if (url.endsWith('/user/10.json')) {
@@ -48,7 +48,7 @@ vm.createContext(context); vm.runInContext(fs.readFileSync('frontend/app.js','ut
   assert.equal(el('record-more').hidden, true);
   assert.match(el('panel-content').innerHTML,/id="btn-new-request"/);
   el('btn-new-request').click();
-  assert.match(el('panel-content').innerHTML,/id="request-form"/);
+  assert.match(el('form-view-content').innerHTML,/id="request-form"/);
   deferred={}; const pending=el('btn-mypage').click(); await new Promise(setImmediate);
   vm.runInContext("openPanel('<h2>別画面</h2>')",context);
   el('record-list').innerHTML='保持'; deferred.resolve(); await pending;

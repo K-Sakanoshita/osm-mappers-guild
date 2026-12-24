@@ -601,7 +601,7 @@ function closePanel() {
 function hideFormView() {
   const view = $('form-view');
   if (view) view.hidden = true;
-  document.body.classList.remove('guild-form-mode');
+  document.body?.classList?.remove('guild-form-mode');
 }
 function openFormView(html) {
   closeFormAreaPreview();
