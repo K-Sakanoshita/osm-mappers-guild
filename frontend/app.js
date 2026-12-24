@@ -1115,6 +1115,62 @@ function detailSpeech(r, daily) {
   return { speaker, text };
 }
 
+
+const TAG_VALUE_LABELS = {
+  amenity: { restaurant: 'レストラン', cafe: 'カフェ', fast_food: 'ファストフード', food_court: 'フードコート', bar: 'バー', pub: 'パブ', izakaya: '居酒屋', convenience: 'コンビニ', pharmacy: '薬局', hospital: '病院', clinic: '診療所', dentist: '歯科医院', school: '学校', university: '大学', kindergarten: '幼稚園・保育園', library: '図書館', post_office: '郵便局', post_box: '郵便ポスト', bank: '銀行', atm: 'ATM', parking: '駐車場', parking_entrance: '駐車場の入口', bicycle_parking: '駐輪場', toilets: 'トイレ', bench: 'ベンチ', waste_basket: 'ゴミ箱', vending_machine: '自動販売機', drinking_water: '飲料水', fountain: '噴水', fuel: 'ガソリンスタンド', charging_station: 'EV充電スタンド', taxi: 'タクシー乗り場', bus_station: 'バスターミナル', ferry_terminal: 'フェリーターミナル', place_of_worship: '礼拝所', community_centre: 'コミュニティセンター', theatre: '劇場', cinema: '映画館', marketplace: '市場', police: '警察署', fire_station: '消防署', townhall: '行政庁舎' },
+  shop: { convenience: 'コンビニ', supermarket: 'スーパーマーケット', bakery: 'パン屋', cake: 'ケーキ屋', confectionery: '菓子店', clothes: '衣料品店', shoes: '靴店', books: '書店', stationery: '文房具店', drugstore: 'ドラッグストア', chemist: 'ドラッグストア', hairdresser: '美容室', beauty: '美容サロン', laundry: 'クリーニング店', car_repair: '自動車修理工場', bicycle: '自転車店', electronics: '家電店', mobile_phone: '携帯電話店', florist: '花屋', gift: 'ギフトショップ', alcohol: '酒屋', butcher: '精肉店', greengrocer: '八百屋', seafood: '鮮魚店', department_store: '百貨店', mall: 'ショッピングモール', variety_store: 'バラエティストア', hardware: 'ホームセンター', doityourself: 'ホームセンター', furniture: '家具店', jewelry: '宝飾店', optician: '眼鏡店', photo: '写真店', toys: '玩具店', sports: 'スポーツ用品店', pet: 'ペットショップ', anime: 'アニメショップ', yes: '小売店' },
+  tourism: { hotel: 'ホテル', hostel: 'ホステル', guest_house: 'ゲストハウス', museum: '博物館', attraction: '観光スポット', viewpoint: 'ビューポイント', information: '案内所', gallery: 'ギャラリー', artwork: 'アート作品', zoo: '動物園', aquarium: '水族館' },
+  leisure: { park: '公園', playground: '遊具のある広場', garden: '庭園', pitch: 'スポーツグラウンド', swimming_pool: 'プール', sports_centre: 'スポーツセンター', marina: 'マリーナ', dog_park: 'ドッグラン', nature_reserve: '自然保護区' },
+  building: { yes: '建物', true: '建物', apartments: '集合住宅', house: '住宅', detached: '住宅', residential: '住宅', commercial: '商業ビル', retail: '商業ビル', office: 'オフィスビル', school: '学校', university: '大学', hospital: '病院', hotel: 'ホテル', shrine: '神社', temple: '寺院', church: '教会', station: '駅舎', train_station: '駅舎', industrial: '工場', warehouse: '倉庫', garage: '車庫', parking: '駐車場' },
+  office: { company: '会社の事務所', government: '行政機関', ngo: '団体の事務所' },
+  healthcare: { pharmacy: '薬局', clinic: '診療所', hospital: '病院', dentist: '歯科医院' },
+  natural: { water: '水域', wood: '林', tree: '木', beach: '砂浜', peak: '山頂' },
+  man_made: { tower: '塔', mast: 'マスト', works: '工場', water_tower: '給水塔', surveillance: '監視カメラ' },
+  highway: { bus_stop: 'バス停', street_lamp: '街灯' },
+  railway: { station: '駅', halt: '駅', tram_stop: '路面電車の停留所' },
+};
+const TAG_KEY_LABELS = { amenity: '施設の種類', shop: 'お店の種類', tourism: '観光施設の種類', leisure: '余暇施設の種類', building: '建物の種類', office: '事務所の種類', craft: '職種', healthcare: '医療施設の種類', natural: '自然物の種類', man_made: '構造物の種類', highway: '道路関連', railway: '鉄道関連' };
+
+function explainTagCandidates(jsonText) {
+  let tags;
+  try { tags = JSON.parse(jsonText); } catch { return null; }
+  const parts = [];
+  for (const [key, value] of Object.entries(tags)) {
+    if (key === 'name') { parts.push('名前は『' + value + '』'); continue; }
+    if (key === 'name:ja') { parts.push('日本語名は『' + value + '』'); continue; }
+    if (key === 'opening_hours') { parts.push('営業時間は ' + value); continue; }
+    const byKey = TAG_VALUE_LABELS[key];
+    if (byKey && byKey[value]) { parts.push(byKey[value]); continue; }
+    if (TAG_KEY_LABELS[key]) { parts.push(TAG_KEY_LABELS[key] + '（' + value + '）'); continue; }
+    parts.push(key + '=' + value);
+  }
+  return parts.join('、');
+}
+
+function renderLetterBody(description) {
+  const out = [];
+  for (const rawLine of String(description || '').split('\n')) {
+    const line = rawLine.trimEnd();
+    if (line.trim() === '対象施設') {
+      out.push('<span class="letter-facilities-title">対象施設</span>');
+      continue;
+    }
+    const facility = line.match(/^\s*[・\-*]\s*(.+?)\s*(https?:\/\/\S+)\s*$/);
+    if (facility && facility[2].includes('openstreetmap.org')) {
+      out.push('<span class="letter-facility"><a href="' + esc(facility[2]) + '" target="_blank" rel="noopener">' + esc(facility[1]) + '</a></span>');
+      continue;
+    }
+    const tagLine = line.match(/^\s*タグ候補\s*(\{.*\})\s*$/);
+    if (tagLine) {
+      const explained = explainTagCandidates(tagLine[1]);
+      out.push('<span class="letter-tags">' + (explained ? 'タグ候補：' + esc(explained) : esc(line.trim())) + '</span>');
+      continue;
+    }
+    out.push(esc(line));
+  }
+  return out.join('\n');
+}
+
 function renderDetail() {
   const d = state.detail;
   if (!d) return;
@@ -1155,7 +1211,7 @@ function renderDetail() {
     ${r.expires_at ? `<p>${daily ? '参加・報告期限' : '参加期限'} ${esc(new Date(r.expires_at.replace(' ', 'T') + 'Z').toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', dateStyle: 'medium', timeStyle: 'short' }))}（日本時間）</p>` : ''}
     ${r.verification_method ? `<p><strong>報告の確認方法</strong> ${esc(r.verification_method)}</p>` : ''}
     <div class="request-letter">
-      <p class="letter-text">${esc(r.description)}</p>
+      <p class="letter-text">${renderLetterBody(r.description)}</p>
       <p class="letter-sign">${esc(r.owner_name)}</p>
       <span class="letter-seal" aria-hidden="true">依頼</span>
     </div>

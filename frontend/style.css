@@ -684,3 +684,12 @@ body.view-archive .archive-view { min-height: 0; overflow-y: auto; }
   transform: rotate(-8deg); opacity: .92;
   box-shadow: inset 0 0 0 3px rgba(255, 253, 244, .8);
 }
+
+/* Letter body: facility links and translated tag candidates (2026-12-24). */
+.letter-facilities-title { display: block; font-weight: 700; margin-top: 8px; }
+.letter-facility { display: block; }
+.letter-facility a { color: var(--map-blue); text-decoration: underline; }
+.letter-tags {
+  display: block; margin-left: 1em; font-size: 13px; color: var(--muted);
+  font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
+}
