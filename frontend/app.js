@@ -1085,6 +1085,36 @@ function dailyAssignmentLabel(status) {
   return ASSIGNMENT_LABELS[status] || status;
 }
 
+
+const CATEGORY_PHRASES = {
+  '建物': '建物を地図に描くクエスト',
+  '道路・交通': '道や交通まわりを整えるクエスト',
+  '公園・緑地': '公園や緑地を調べるクエスト',
+  '店舗・施設': 'お店や施設を載せるクエスト',
+  '住所': '住所を整えるクエスト',
+  '自然・水系': '自然や川などを描くクエスト',
+  'その他': '地図をよくするクエスト',
+};
+
+function detailSpeech(r, daily) {
+  const speaker = r.difficulty === 'advanced'
+    ? '気難しそうなお姉さん'
+    : (r.difficulty || r.id % 2 === 0 ? 'やさしいお姉さん' : '気難しそうなお姉さん');
+  let lead;
+  if (daily) lead = '今日のデイリークエストです。';
+  else if (r.status === 'completed') lead = 'こちらのクエストは完了しました。';
+  else if (r.status === 'withdrawn') lead = 'こちらのクエストは取り下げられました。';
+  else if (r.expired) lead = 'こちらのクエストは期限切れです。';
+  else lead = 'こんなクエストがありますよ。';
+  let text = lead + (CATEGORY_PHRASES[r.category] || '地図をよくするクエスト') + 'です。';
+  if (r.status !== 'completed' && r.status !== 'withdrawn') {
+    if (r.difficulty === 'beginner') text += 'はじめての方にも受けやすいですよ。';
+    else if (r.difficulty === 'intermediate') text += '少し慣れた方向けです。';
+    else if (r.difficulty === 'advanced') text += 'なかなか歯ごたえがありますよ。';
+  }
+  return { speaker, text };
+}
+
 function renderDetail() {
   const d = state.detail;
   if (!d) return;
@@ -1095,11 +1125,18 @@ function renderDetail() {
   const unconfirmedFacilities = questFacilities.filter(facility => facility.status === 'approved');
   const me = state.me;
   const isOwner = me && me.id === r.user_id;
+  const speech = detailSpeech(r, daily);
   const myAssignment = me ? d.assignments.find((a) => a.user_id === me.id) : null;
 
   let html = `
     ${fromRecord ? '<button id="back-to-record" class="btn btn-small" type="button">記録室に戻る</button>' : ''}
-    <img class="detail-art" src="./art/guild-counter.png" width="800" height="600" alt="受付で相談する様子">
+    <div class="detail-intro">
+      <img class="detail-art" src="./art/guild-counter.png" width="800" height="600" alt="受付で相談する様子">
+      <div class="detail-speech">
+        <span class="detail-speaker">${esc(speech.speaker)}</span>
+        <p>${esc(speech.text)}</p>
+      </div>
+    </div>
     <h2>${esc(r.title)}</h2>
     <div class="meta">
       <span class="badge badge-${r.expired ? 'withdrawn' : esc(r.status)}">${r.expired ? '期限切れ' : esc(STATUS_LABELS[r.status] || r.status)}</span>

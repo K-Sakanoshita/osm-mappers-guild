@@ -639,8 +639,19 @@ body.view-hall .hall { flex: 1; min-height: 0; overflow-y: auto; }
 body.view-archive .archive-view { min-height: 0; overflow-y: auto; }
 
 /* Request detail: counter illustration at the top (2026-12-24). */
+.detail-intro { display: flex; gap: 10px; align-items: stretch; margin-bottom: 10px; }
 .detail-art {
-  width: 100%; height: auto; max-height: 220px; object-fit: cover; object-position: 50% 30%;
-  border: 2px solid var(--gold); border-radius: 8px; image-rendering: pixelated;
-  margin-bottom: 10px; background: var(--wood);
+  flex: none; width: 42%; height: auto; max-height: 190px; object-fit: cover; object-position: 50% 30%;
+  border: 2px solid var(--gold); border-radius: 8px; image-rendering: pixelated; background: var(--wood);
 }
+.detail-speech {
+  flex: 1; position: relative; align-self: center;
+  background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+}
+.detail-speech::before {
+  content: ""; position: absolute; left: -6px; top: 50%; width: 10px; height: 10px;
+  background: #fff; border-left: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  transform: translateY(-50%) rotate(45deg);
+}
+.detail-speaker { font-size: 11px; font-weight: 700; color: var(--forest); }
+.detail-speech p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.55; }
