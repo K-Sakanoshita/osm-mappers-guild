@@ -1154,7 +1154,11 @@ function renderDetail() {
       : r.registration_closed ? '<p class="hint">参加受付は締め切られています</p>' : ''}
     ${r.expires_at ? `<p>${daily ? '参加・報告期限' : '参加期限'} ${esc(new Date(r.expires_at.replace(' ', 'T') + 'Z').toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', dateStyle: 'medium', timeStyle: 'short' }))}（日本時間）</p>` : ''}
     ${r.verification_method ? `<p><strong>報告の確認方法</strong> ${esc(r.verification_method)}</p>` : ''}
-    <p>${esc(r.description)}</p>
+    <div class="request-letter">
+      <p class="letter-text">${esc(r.description)}</p>
+      <p class="letter-sign">${esc(r.owner_name)}</p>
+      <span class="letter-seal" aria-hidden="true">依頼</span>
+    </div>
     ${daily ? `<ol>${dailyTopics.map(topic => `<li><strong>${esc(topic.title)}</strong>
       ${topic.description ? `<p>${esc(topic.description)}</p>` : ''}
       ${topic.verification_method ? `<p class="hint">${esc(topic.verification_method)}</p>` : ''}

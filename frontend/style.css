@@ -655,3 +655,32 @@ body.view-archive .archive-view { min-height: 0; overflow-y: auto; }
 }
 .detail-speaker { font-size: 11px; font-weight: 700; color: var(--forest); }
 .detail-speech p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.55; }
+
+/* Request letter: the request text as a letter from the requester (2026-12-24). */
+.request-letter {
+  position: relative; margin: 12px 0; padding: 20px 16px 16px;
+  background: #fffdf4; border: 1px solid var(--border); border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(59, 41, 33, .12);
+}
+.request-letter::before {
+  content: ""; position: absolute; top: -10px; left: 50%;
+  width: 96px; height: 22px; transform: translateX(-50%) rotate(-2deg);
+  background: rgba(216, 186, 122, .55); border-left: 1px dashed rgba(59, 41, 33, .18);
+  border-right: 1px dashed rgba(59, 41, 33, .18);
+}
+.request-letter .letter-text {
+  font-family: var(--heading-font); font-size: 14.5px; line-height: 1.8;
+  margin: 0; overflow-wrap: anywhere;
+}
+.request-letter .letter-sign {
+  font-family: var(--heading-font); font-size: 13.5px; text-align: right;
+  margin: 10px 0 0; padding-right: 54px; color: var(--muted);
+}
+.request-letter .letter-seal {
+  position: absolute; right: 12px; bottom: 10px; width: 42px; height: 42px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--primary); color: #fff8ea; border-radius: 50%;
+  font-family: var(--heading-font); font-size: 13px; font-weight: 700;
+  transform: rotate(-8deg); opacity: .92;
+  box-shadow: inset 0 0 0 3px rgba(255, 253, 244, .8);
+}
