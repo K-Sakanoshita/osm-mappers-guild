@@ -714,6 +714,8 @@ body.view-page .page-view {
   background: var(--paper); padding: 20px 22px;
 }
 body.view-page .hall, body.view-page .reception-view, body.view-page .archive-view { display: none; }
+body.view-page .hall-board, body.view-page .layout, body.view-page .archive-main { display: none; }
+.room-stage .page-view { min-width: 0; }
 .page-view-inner { max-width: 920px; margin: 0 auto; }
 .page-view h2 { font-family: var(--heading-font); margin: 4px 0 8px; font-size: 20px; }
 .page-view h3 { margin: 20px 0 8px; font-size: 15px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
@@ -755,7 +757,7 @@ body.view-page .hall, body.view-page .reception-view, body.view-page .archive-vi
   .room-stage .hall-side, .room-stage .reception-side, .room-stage .archive-message { grid-area: side; }
   .room-stage .archive-inner h2 { display: none; }
   .guild-home .room-stage .hall-side .room-menu { grid-template-columns: minmax(0, 1fr); }
-  .room-stage .hall-board, .room-stage .layout, .room-stage .archive-main {
+  .room-stage .hall-board, .room-stage .layout, .room-stage .archive-main, .room-stage .page-view {
     grid-area: rest; min-height: 0;
   }
   .room-stage .hall-board, .room-stage .archive-main { overflow-y: auto; }
@@ -795,7 +797,7 @@ body.view-page .hall, body.view-page .reception-view, body.view-page .archive-vi
   .room-stage .reception-message, .room-stage .archive-message { grid-area: msg; margin: 0; }
   .room-stage .room-menu { grid-area: menu; align-self: start; }
   .room-stage .archive-inner h2 { display: none; }
-  .room-stage .hall-board, .room-stage .layout, .room-stage .archive-main {
+  .room-stage .hall-board, .room-stage .layout, .room-stage .archive-main, .room-stage .page-view {
     grid-area: rest; min-height: 0;
   }
   .room-stage .hall-board, .room-stage .archive-main { overflow-y: auto; }
