@@ -645,7 +645,7 @@ body.view-archive .archive-view { min-height: 0; overflow-y: auto; }
 /* Request detail: counter illustration at the top (2026-12-24). */
 .detail-intro { display: flex; gap: 10px; align-items: stretch; margin-bottom: 10px; }
 .detail-art {
-  flex: none; width: 42%; height: auto; max-height: 190px; object-fit: cover; object-position: 50% 30%;
+  flex: none; width: 42%; height: auto; max-height: 190px; aspect-ratio: 4 / 3; object-fit: fill;
   border: 2px solid var(--gold); border-radius: 8px; image-rendering: pixelated; background: var(--wood);
 }
 .detail-speech {
