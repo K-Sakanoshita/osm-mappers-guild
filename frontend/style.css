@@ -694,13 +694,15 @@ body.view-archive .archive-view { min-height: 0; overflow-y: auto; }
   font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;
 }
 
-/* The request form fills the reception main area instead of a side panel (2026-12-24). */
+/* The request form is a mode of the reception layout, like the board and
+   the map room (moved inside .layout 2026-12-25). */
 .form-view { display: none; }
+body.guild-form-mode .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+body.guild-form-mode .layout .sidebar, body.guild-form-mode .layout .map-wrap { display: none; }
 body.guild-form-mode .form-view {
-  display: block; flex: 1; min-height: 0; overflow-y: auto;
+  display: block; min-width: 0; min-height: 0; overflow-y: auto;
   background: var(--paper); padding: 20px 22px;
 }
-body.guild-form-mode .reception-view .layout { display: none; }
 .form-view-inner { max-width: 920px; margin: 0 auto; }
 .form-view h2 { font-family: var(--heading-font); margin: 4px 0 8px; font-size: 20px; }
 .form-view h3 { margin: 20px 0 8px; font-size: 15px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
@@ -753,10 +755,10 @@ body.view-page .hall, body.view-page .reception-view, body.view-page .archive-vi
   .room-stage .hall-side, .room-stage .reception-side, .room-stage .archive-message { grid-area: side; }
   .room-stage .archive-inner h2 { display: none; }
   .guild-home .room-stage .hall-side .room-menu { grid-template-columns: minmax(0, 1fr); }
-  .room-stage .hall-board, .room-stage .layout, .room-stage .archive-main, .room-stage .form-view {
+  .room-stage .hall-board, .room-stage .layout, .room-stage .archive-main {
     grid-area: rest; min-height: 0;
   }
-  .room-stage .hall-board, .room-stage .archive-main, .room-stage .form-view { overflow-y: auto; }
+  .room-stage .hall-board, .room-stage .archive-main { overflow-y: auto; }
   .room-stage .archive-main { overflow-x: hidden; min-width: 0; }
   .room-stage .archive-main > *, .room-stage .archive-search label,
   .room-stage .archive-search input, .room-stage .archive-search select { min-width: 0; }
@@ -793,10 +795,10 @@ body.view-page .hall, body.view-page .reception-view, body.view-page .archive-vi
   .room-stage .reception-message, .room-stage .archive-message { grid-area: msg; margin: 0; }
   .room-stage .room-menu { grid-area: menu; align-self: start; }
   .room-stage .archive-inner h2 { display: none; }
-  .room-stage .hall-board, .room-stage .layout, .room-stage .archive-main, .room-stage .form-view {
+  .room-stage .hall-board, .room-stage .layout, .room-stage .archive-main {
     grid-area: rest; min-height: 0;
   }
-  .room-stage .hall-board, .room-stage .archive-main, .room-stage .form-view { overflow-y: auto; }
+  .room-stage .hall-board, .room-stage .archive-main { overflow-y: auto; }
   .room-stage .archive-main { overflow-x: hidden; min-width: 0; }
   .room-stage .archive-main > *, .room-stage .archive-search label,
   .room-stage .archive-search input, .room-stage .archive-search select { min-width: 0; }
