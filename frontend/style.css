@@ -727,7 +727,7 @@ body.view-page .hall, body.view-page .reception-view, body.view-page .archive-vi
   border: 2px solid var(--gold); border-radius: 8px;
   image-rendering: pixelated; background: var(--wood);
 }
-.archive-main { width: 100%; display: grid; gap: 12px; }
+.archive-main { width: 100%; display: grid; gap: 12px; align-content: start; }
 
 /* Phones: vertical room tabs on the left, room art on the right,
    message under the art, menu under the message (2026-12-25). */
@@ -762,4 +762,43 @@ body.view-page .hall, body.view-page .reception-view, body.view-page .archive-vi
   .room-stage .archive-main > *, .room-stage .archive-search label,
   .room-stage .archive-search input, .room-stage .archive-search select { min-width: 0; }
   .room-stage .archive-message { margin: 0; }
+}
+
+/* Landscape: the left column keeps the phone layout (vertical tabs,
+   art, message, menu); the right side expands with the list / map.
+   Same idea as Machi Scrapbook (2026-12-25). */
+@media (min-width: 861px) and (orientation: landscape) {
+  .room-stage {
+    display: grid; flex: 1; min-height: 0;
+    grid-template-columns: 108px 320px minmax(0, 1fr);
+    grid-template-areas:
+      "tabs art rest"
+      "msg msg rest"
+      "menu menu rest";
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 14px; padding: 16px 18px;
+    background: linear-gradient(180deg, #38251e, #2e1d16);
+    border-bottom: 2px solid var(--gold);
+  }
+  body.view-hall .hall, body.view-reception .reception-view, body.view-archive .archive-view,
+  .room-stage .reception-head, .room-stage .archive-inner,
+  .room-stage .hall-side, .room-stage .reception-side { display: contents; }
+  .room-stage .room-tabs {
+    grid-area: tabs; flex-direction: column; gap: 8px;
+    padding: 0; background: transparent; border-bottom: 0;
+  }
+  .room-stage .room-tabs button { flex: 1; max-width: none; width: 100%; padding: 8px 2px; font-size: 13px; }
+  .room-stage .hall-art, .room-stage .reception-art, .room-stage .archive-art {
+    grid-area: art; width: 100%; height: auto; margin: 0;
+  }
+  .room-stage .reception-message, .room-stage .archive-message { grid-area: msg; margin: 0; }
+  .room-stage .room-menu { grid-area: menu; align-self: start; }
+  .room-stage .archive-inner h2 { display: none; }
+  .room-stage .hall-board, .room-stage .layout, .room-stage .archive-main, .room-stage .form-view {
+    grid-area: rest; min-height: 0;
+  }
+  .room-stage .hall-board, .room-stage .archive-main, .room-stage .form-view { overflow-y: auto; }
+  .room-stage .archive-main { overflow-x: hidden; min-width: 0; }
+  .room-stage .archive-main > *, .room-stage .archive-search label,
+  .room-stage .archive-search input, .room-stage .archive-search select { min-width: 0; }
 }

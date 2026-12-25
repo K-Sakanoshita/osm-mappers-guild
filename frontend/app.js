@@ -910,6 +910,21 @@ function formatStatusDate(value) {
 }
 
 
+function maybeAutoOpenHallBoard() {
+  if (!document.body.classList.contains('view-hall')) return;
+  const board = document.querySelector('.hall-board');
+  if (!board || !board.hidden) return;
+  if (typeof window.matchMedia !== 'function') return;
+  if (!window.matchMedia('(min-width: 861px) and (orientation: landscape)').matches) return;
+  board.hidden = false;
+  const btn = $('nav-rumors');
+  if (btn) {
+    btn.setAttribute('aria-expanded', 'true');
+    btn.setAttribute('aria-pressed', 'true');
+  }
+  loadHallRumors();
+}
+
 function showGuildView(view) {
   routeView = view;
   const brandTitle = $('brand-title');
@@ -925,6 +940,7 @@ function showGuildView(view) {
   $('room-tab-archive')?.setAttribute('aria-pressed', String(view === 'archive'));
   if (view === 'reception') map?.resize();
   if (view === 'archive') loadArchive();
+  if (view === 'hall') maybeAutoOpenHallBoard();
   syncRoute();
 }
 
@@ -2281,6 +2297,10 @@ if (document.querySelector?.('.guild-nav')) {
       board.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });
+  window.matchMedia?.('(min-width: 861px) and (orientation: landscape)').addEventListener?.('change', () => {
+    maybeAutoOpenHallBoard();
+  });
+  maybeAutoOpenHallBoard();
   $('room-tab-hall')?.addEventListener('click', () => showGuildView('hall'));
   $('room-tab-reception')?.addEventListener('click', () => showGuildView('reception'));
   $('room-tab-archive')?.addEventListener('click', () => showGuildView('archive'));
