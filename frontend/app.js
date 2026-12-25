@@ -961,7 +961,7 @@ async function loadHallRumors() {
       button.addEventListener('click', () => openDetail(Number(button.dataset.requestId)));
     });
   } catch (e) {
-    box.innerHTML = '<p class="hint">掲示板を読み込めませんでした。</p>';
+    box.innerHTML = '<p class="hint">マッパーの噂を読み込めませんでした。</p>';
   }
 }
 
