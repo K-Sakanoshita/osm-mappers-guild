@@ -2184,6 +2184,7 @@ async function loadDailyQuest() {
 }
 
 function setGuildRoom(room, targetArea = null) {
+  if ($('form-view') && !$('form-view').hidden) closeFormView();
   if (room === state.room && !targetArea) return;
   const cached = roomCache.get(state.room);
   if (cached) cached.scroll = document.querySelector('.sidebar').scrollTop;
