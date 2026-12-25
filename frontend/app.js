@@ -467,6 +467,8 @@ function loadRequests({ debounce = false, restore = false } = {}) {
   state.requests = [];
   closeCardMapPreview();
   $('request-list').innerHTML = '';
+  const stageEl = document.querySelector?.('.room-stage');
+  if (stageEl) stageEl.scrollTop = 0;
   const cached = roomCache.get(state.room);
   if (restore && cached?.query === query) {
     state.requests = [...cached.requests];
@@ -2184,27 +2186,12 @@ for (const field of ['status', 'board-status', 'category', 'kind', 'prefecture']
 
 $('filter-keyword')?.addEventListener('input', () => loadRequests({ debounce: true }));
 
-async function loadDailyQuest() {
-  const section = $('board-daily-quest');
-  if (!section) return;
-  try {
-    const { request } = await api('/daily-quest');
-    section.hidden = !request;
-    if (!request) return;
-    $('board-daily-topics').innerHTML = request.daily_topics.map(topic => `<li>${esc(topic.title)}</li>`).join('');
-    $('board-daily-open').onclick = () => openDetail(request.id);
-  } catch {
-    section.hidden = true;
-  }
-}
-
 function setGuildRoom(room, targetArea = null) {
   if ($('form-view') && !$('form-view').hidden) closeFormView();
   if (room === state.room && !targetArea) return;
   const cached = roomCache.get(state.room);
   if (cached) cached.scroll = document.querySelector('.sidebar').scrollTop;
   showPane(room);
-  if (room === 'board') loadDailyQuest();
   $('nav-map').setAttribute('aria-pressed', String(room === 'map'));
   $('nav-board').setAttribute('aria-pressed', String(room === 'board'));
   $('board-location').hidden = room === 'map';
@@ -2346,7 +2333,6 @@ if (document.querySelector?.('.guild-nav')) {
   loadRequests();
   if (typeof location !== 'undefined' && typeof history !== 'undefined' &&
       location.hash && location.hash !== '#/') applyRoute();
-  loadDailyQuest();
   loadHallRumors();
 }
 loadMe().then(() => {
