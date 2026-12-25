@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261225-27">
+<link rel="stylesheet" href="./style.css?v=20261225-28">
 </head>
 <body class="guild-home guild-board-mode view-hall">
 <header class="app-header">
@@ -17,17 +17,6 @@
   </a>
   <div class="header-actions">
     <button id="btn-login" class="btn" type="button">OSMでログイン</button>
-    <details id="guild-admin-nav" class="account-menu admin-menu" hidden>
-      <summary class="btn account-toggle" aria-label="運営室メニュー">
-        <span class="hamburger-icon" aria-hidden="true">☰</span>
-      </summary>
-      <div class="account-options">
-        <strong>運営室</strong>
-        <button id="nav-quest-admin" type="button">クエスト管理</button>
-        <button id="nav-mapper-admin" type="button">マッパー管理</button>
-        <button id="btn-mappings" type="button" hidden>施設IDの対応管理</button>
-      </div>
-    </details>
     <details id="account-menu" class="account-menu" hidden>
       <summary id="account-toggle" class="btn account-toggle">
         <span class="account-avatar" aria-hidden="true">
@@ -40,6 +29,12 @@
       <div class="account-options">
         <span id="account-guild-name" class="account-guild-name" hidden></span>
         <button id="btn-mypage" type="button">記録室（マイページ）</button>
+        <div id="account-admin-section" hidden>
+          <strong>運営室</strong>
+          <button id="nav-quest-admin" type="button">クエスト管理</button>
+          <button id="nav-mapper-admin" type="button">マッパー管理</button>
+          <button id="btn-mappings" type="button" hidden>施設IDの対応管理</button>
+        </div>
       </div>
     </details>
   </div>
@@ -273,6 +268,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261225-16"></script>
+<script src="./app.js?v=20261225-17"></script>
 </body>
 </html>

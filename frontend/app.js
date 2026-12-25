@@ -2037,7 +2037,7 @@ async function loadMe() {
     const data = await api('/me');
     state.me = data.user;
     state.csrf = data.csrf_token;
-    if ($('guild-admin-nav')) $('guild-admin-nav').hidden = !data.submission_admin;
+    if ($('account-admin-section')) $('account-admin-section').hidden = !data.submission_admin;
     const adminHeading = $('guild-admin-heading');
     if (adminHeading) adminHeading.hidden = !data.submission_admin;
     state.submissionAdmin = !!data.submission_admin;
@@ -2122,7 +2122,7 @@ async function logout() {
   try {
     await api('/auth/logout', { method: 'POST', body: {} });
     state.me = null;
-    if ($('guild-admin-nav')) $('guild-admin-nav').hidden = true;
+    if ($('account-admin-section')) $('account-admin-section').hidden = true;
     state.submissionAdmin = false;
     if ($('guild-admin-heading')) $('guild-admin-heading').hidden = true;
     if ($('btn-mappings')) $('btn-mappings').hidden = true;
@@ -2259,12 +2259,12 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 if (document.querySelector?.('.guild-nav')) {
   $('nav-quest-admin')?.addEventListener('click', () => {
     openGuildAdmin('quests');
-    $('guild-admin-nav').open = false;
+    if ($('account-menu')) $('account-menu').open = false;
     $('panel-close').focus();
   });
   $('nav-mapper-admin')?.addEventListener('click', () => {
     openGuildAdmin('mappers');
-    $('guild-admin-nav').open = false;
+    if ($('account-menu')) $('account-menu').open = false;
     $('panel-close').focus();
   });
   $('nav-board').addEventListener('click', () => {

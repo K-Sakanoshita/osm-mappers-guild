@@ -529,7 +529,6 @@ a.btn { display: inline-flex; align-items: center; }
 a.brand { text-decoration: none; color: inherit; }
 
 /* Admin hamburger menu in the header (2026-12-24). */
-.admin-menu .hamburger-icon { font-size: 17px; line-height: 1; }
 
 /* Rooms: hall / reception / archive are separate views (2026-12-24). */
 .hall {
