@@ -7,7 +7,7 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261225-25">
+<link rel="stylesheet" href="./style.css?v=20261225-26">
 </head>
 <body class="guild-home guild-board-mode view-hall">
 <header class="app-header">
@@ -45,6 +45,7 @@
   </div>
 </header>
 
+<div class="room-stage">
 <nav class="room-tabs" aria-label="部屋の移動">
   <button id="room-tab-hall" type="button" aria-pressed="true">ギルドホール</button>
   <button id="room-tab-reception" type="button" aria-pressed="false">受付</button>
@@ -217,9 +218,10 @@
 
 <section class="archive-view" aria-label="資料室">
   <div class="archive-inner">
-    <img src="./art/ledger.svg" width="68" height="49" alt="">
+    <img class="archive-art" src="./art/guild-archive.png" width="800" height="600" alt="資料室の内景">
     <h2>資料室</h2>
     <p class="archive-message">自分のクエスト記録を調べたり、他のマッパーの達成数を見たりできます。</p>
+    <div class="archive-main">
     <h3 class="archive-heading">自分のクエスト記録</h3>
     <div class="archive-search">
       <label>状態
@@ -239,8 +241,10 @@
     <div id="archive-results" class="archive-results"><p class="hint">読み込み中…</p></div>
     <h3 class="archive-heading">他のマッパーの達成数</h3>
     <div id="archive-counts" class="archive-counts"><p class="hint">読み込み中…</p></div>
+    </div>
   </div>
 </section>
+</div>
 
 
 
