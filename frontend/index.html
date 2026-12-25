@@ -7,13 +7,13 @@
 <meta name="description" content="「この地域をマッピングしてほしい」という依頼者と、OpenStreetMapを編集するマッパーをつなぐWebサービス。">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
 <link rel="icon" type="image/svg+xml" href="./art/guild-crest.svg">
-<link rel="stylesheet" href="./style.css?v=20261224-23">
+<link rel="stylesheet" href="./style.css?v=20261225-24">
 </head>
 <body class="guild-home guild-board-mode view-hall">
 <header class="app-header">
   <a class="brand guild-brand" href="./" aria-label="ギルドホールを開く">
     <img src="./art/guild-crest.svg" width="44" height="50" alt="">
-    <div><h1>ギルドホール</h1><p class="tagline">OSM Mappers Guild</p></div>
+    <div><h1 id="brand-title">ギルドホール</h1><p class="tagline">OSM Mappers Guild</p></div>
   </a>
   <div class="header-actions">
     <button id="btn-login" class="btn" type="button">OSMでログイン</button>
@@ -54,11 +54,12 @@
 <section class="hall" aria-label="ギルドホール">
   <img class="hall-art" src="./art/guild-hall.png" width="800" height="600" alt="ギルドホールの全景">
   <div class="hall-side">
-    <nav class="room-menu" aria-label="ギルドホールメニュー">
-      <button id="nav-rumors" type="button" title="掲示板の達成クエストを見る">噂を聞く</button>
+    <p class="reception-message">ギルドホールへようこそ。仲間が達成したクエストの噂は、掲示板で聞くことができます。</p>
+    <nav class="guild-nav room-menu" aria-label="ギルドホールメニュー">
+      <button id="nav-rumors" type="button" aria-expanded="false" aria-pressed="false" title="掲示板の達成クエストを見る">噂を聞く</button>
     </nav>
   </div>
-  <div class="hall-board">
+  <div class="hall-board" hidden>
     <h2>掲示板</h2>
     <div id="hall-rumors" class="hall-rumors"><p class="hint">読み込み中…</p></div>
   </div>
@@ -268,6 +269,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
 <script src="./config.js?v=20261115-1"></script>
-<script src="./app.js?v=20261224-13"></script>
+<script src="./app.js?v=20261225-14"></script>
 </body>
 </html>

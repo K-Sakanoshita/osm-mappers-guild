@@ -580,7 +580,11 @@ function renderList(requests) {
 // ------------------------------------------------------------------ detail
 
 let panelRevision = 0;
-function openPanel(html) {
+function openPanel(html, isDetail = false) {
+  if (!isDetail && routeDetailId !== null) {
+    routeDetailId = null;
+    syncRoute();
+  }
   closeFormAreaPreview();
   hideFormView();
   panelRevision++;
@@ -611,6 +615,8 @@ function closePanel() {
   state.detail = null;
   state.editingId = null;
   clearPickedArea();
+  routeDetailId = null;
+  syncRoute();
 }
 
 function hideFormView() {
@@ -905,6 +911,11 @@ function formatStatusDate(value) {
 
 
 function showGuildView(view) {
+  routeView = view;
+  const brandTitle = $('brand-title');
+  if (brandTitle?.textContent !== undefined) {
+    brandTitle.textContent = { hall: 'ギルドホール', reception: '受付', archive: '資料室' }[view];
+  }
   hidePageView();
   document.body.classList.toggle('view-hall', view === 'hall');
   document.body.classList.toggle('view-reception', view === 'reception');
@@ -914,6 +925,7 @@ function showGuildView(view) {
   $('room-tab-archive')?.setAttribute('aria-pressed', String(view === 'archive'));
   if (view === 'reception') map?.resize();
   if (view === 'archive') loadArchive();
+  syncRoute();
 }
 
 async function loadHallRumors() {
@@ -1102,6 +1114,8 @@ async function openDetail(id, returnToRecord = fromRecord && state.detail?.reque
     fromRecord = returnToRecord;
     renderDetail();
     if (state.room === 'map') fitToArea(data.request.area);
+    routeDetailId = id;
+    syncRoute();
   } catch (e) {
     toast(e.message);
   }
@@ -1299,7 +1313,7 @@ function renderDetail() {
         </div>`).join('')}
     </div>`;
 
-  openPanel(html);
+  openPanel(html, true);
   if (fromRecord) $('back-to-record')?.addEventListener('click', () => openMyPage(true));
 
   // アクションボタン
@@ -2173,6 +2187,57 @@ function setGuildRoom(room, targetArea = null) {
     if (targetArea) fitToArea(targetArea);
   }
   loadRequests({ restore: !targetArea });
+  syncRoute();
+}
+
+let routeView = 'hall';
+let routeDetailId = null;
+let applyingRoute = false;
+
+function syncRoute(replace = false) {
+  if (applyingRoute || typeof location === 'undefined' || typeof history === 'undefined') return;
+  let hash = '#/';
+  if (routeDetailId !== null) hash = '#/request/' + routeDetailId;
+  else if (routeView === 'archive') hash = '#/archive';
+  else if (routeView === 'reception') {
+    hash = state.room === 'map' ? '#/reception/map' : '#/reception';
+  }
+  if (hash === location.hash) return;
+  if (replace) history.replaceState?.(null, '', hash);
+  else history.pushState?.(null, '', hash);
+}
+
+function applyRoute() {
+  if (typeof location === 'undefined' || typeof history === 'undefined') return;
+  const hash = location.hash;
+  const requestMatch = hash?.match(/^#\/request\/([^/]+)$/);
+  const id = requestMatch?.[1];
+  applyingRoute = true;
+  try {
+    if (state.detail && String(state.detail.request.id) !== id) closePanel();
+    if (id !== undefined) {
+      if (routeView !== 'reception') showGuildView('reception');
+      setGuildRoom('board');
+      openDetail(id);
+    } else if (hash === '#/archive') {
+      showGuildView('archive');
+    } else if (hash === '#/reception' || hash === '#/reception/map') {
+      showGuildView('reception');
+      setGuildRoom(hash === '#/reception/map' ? 'map' : 'board');
+    } else {
+      showGuildView('hall');
+    }
+    // Keep the request hash while its detail is loading.
+    if (id === undefined) applyingRoute = false;
+    syncRoute(true);
+  } finally {
+    applyingRoute = false;
+  }
+}
+
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('popstate', applyRoute);
+  window.addEventListener('hashchange', applyRoute);
 }
 
 if (document.querySelector?.('.guild-nav')) {
@@ -2204,9 +2269,17 @@ if (document.querySelector?.('.guild-nav')) {
     openStatusList();
     $('panel-close').focus();
   });
-  $('nav-rumors')?.addEventListener('click', () => {
-    loadHallRumors();
-    document.querySelector('.hall-board')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('nav-rumors')?.addEventListener('click', (event) => {
+    const board = document.querySelector('.hall-board');
+    if (!board) return;
+    const expanded = board.hidden;
+    board.hidden = !expanded;
+    event.currentTarget.setAttribute('aria-expanded', String(expanded));
+    event.currentTarget.setAttribute('aria-pressed', String(expanded));
+    if (expanded) {
+      loadHallRumors();
+      board.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   });
   $('room-tab-hall')?.addEventListener('click', () => showGuildView('hall'));
   $('room-tab-reception')?.addEventListener('click', () => showGuildView('reception'));
@@ -2237,6 +2310,8 @@ if (document.querySelector?.('.guild-nav')) {
 
 if (document.querySelector?.('.guild-nav')) {
   loadRequests();
+  if (typeof location !== 'undefined' && typeof history !== 'undefined' &&
+      location.hash && location.hash !== '#/') applyRoute();
   loadDailyQuest();
   loadHallRumors();
 }
