@@ -254,7 +254,7 @@ function finishPicking() {
   document.body.classList.remove('picking');
   $('pick-controls').hidden = true;
   $('pick-worldwide').hidden = true;
-  if ($('request-form')) document.body.classList.add('guild-form-mode');
+  if ($('request-form')) showPane('form');
   map?.resize();
   drawPick();
   updateAreaBox();
@@ -591,8 +591,7 @@ function openPanel(html, isDetail = false) {
   const page = $('page-view');
   if (page) {
     $('page-view-content').innerHTML = html;
-    page.hidden = false;
-    document.body?.classList?.add('view-page');
+    showPane('page');
     page.scrollTop = 0;
     $('page-view-close')?.focus?.();
     return;
@@ -602,14 +601,11 @@ function openPanel(html, isDetail = false) {
   $('panel').scrollTop = 0;
 }
 function hidePageView() {
-  const page = $('page-view');
-  if (page) page.hidden = true;
-  document.body?.classList?.remove('view-page');
+  showPane(state.room);
 }
 function closePanel() {
   closeFormAreaPreview();
-  hideFormView();
-  hidePageView();
+  showPane(state.room);
   panelRevision++;
   $('panel').hidden = true;
   state.detail = null;
@@ -619,10 +615,29 @@ function closePanel() {
   syncRoute();
 }
 
+function showPane(pane) {
+  const form = $('form-view');
+  const page = $('page-view');
+  const isForm = pane === 'form';
+  const isPage = pane === 'page';
+  if (form) form.hidden = !isForm;
+  if (page) page.hidden = !isPage;
+  if (!isForm && !isPage) state.room = pane;
+  const cl = document.body?.classList;
+  if (!cl) return;
+  if (isForm) cl.add('guild-form-mode');
+  else cl.remove('guild-form-mode');
+  if (isPage) cl.add('view-page');
+  else cl.remove('view-page');
+  if (!isForm && !isPage) {
+    if (pane === 'map') cl.add('guild-map-mode');
+    else cl.remove('guild-map-mode');
+    if (pane === 'board') cl.add('guild-board-mode');
+    else cl.remove('guild-board-mode');
+  }
+}
 function hideFormView() {
-  const view = $('form-view');
-  if (view) view.hidden = true;
-  document.body?.classList?.remove('guild-form-mode');
+  showPane(state.room);
 }
 function openFormView(html) {
   closeFormAreaPreview();
@@ -631,15 +646,14 @@ function openFormView(html) {
   $('panel').hidden = true;
   if (!document.body.classList.contains('view-reception')) showGuildView('reception');
   $('form-view-content').innerHTML = html;
-  $('form-view').hidden = false;
-  document.body.classList.add('guild-form-mode');
+  showPane('form');
   $('form-view').scrollTop = 0;
   $('form-view-close')?.focus?.();
 }
 function closeFormView() {
   closeFormAreaPreview();
   panelRevision++;
-  hideFormView();
+  showPane(state.room);
   state.detail = null;
   state.editingId = null;
   clearPickedArea();
@@ -932,6 +946,7 @@ function showGuildView(view) {
     brandTitle.textContent = { hall: 'ギルドホール', reception: '受付', archive: '資料室' }[view];
   }
   hidePageView();
+  hideFormView();
   document.body.classList.toggle('view-hall', view === 'hall');
   document.body.classList.toggle('view-reception', view === 'reception');
   document.body.classList.toggle('view-archive', view === 'archive');
@@ -1724,7 +1739,7 @@ function openForm(existing, adminSearch = null) {
   $('f-pick').addEventListener('click', () => {
     closeFormAreaPreview();
     state.pick.active = true;
-    document.body.classList.remove('guild-form-mode');
+    showPane(state.room);
     $('pick-controls').hidden = false;
     $('pick-worldwide').hidden = false;
     document.body.classList.add('picking');
@@ -2188,10 +2203,8 @@ function setGuildRoom(room, targetArea = null) {
   if (room === state.room && !targetArea) return;
   const cached = roomCache.get(state.room);
   if (cached) cached.scroll = document.querySelector('.sidebar').scrollTop;
-  state.room = room;
+  showPane(room);
   if (room === 'board') loadDailyQuest();
-  document.body.classList.toggle('guild-map-mode', room === 'map');
-  document.body.classList.toggle('guild-board-mode', room === 'board');
   $('nav-map').setAttribute('aria-pressed', String(room === 'map'));
   $('nav-board').setAttribute('aria-pressed', String(room === 'board'));
   $('board-location').hidden = room === 'map';
