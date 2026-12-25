@@ -577,10 +577,14 @@ body.view-reception .reception-view, body.view-archive .archive-view { flex: 1; 
   display: flex; gap: 8px; padding: 10px 22px;
   background: #241611; border-bottom: 2px solid var(--gold);
 }
-.room-tabs button { flex: 1; max-width: 220px; padding: 9px 10px; font-size: 15px; }
+.room-tabs button {
+  flex: 1; max-width: 220px; padding: 9px 10px; font-size: 15px;
+  background: transparent; color: #f3e5c3; border: 1px solid #6b4a2f;
+  box-shadow: none; font-weight: 600;
+}
+.room-tabs button:hover { background: #3a2417; }
 .room-tabs button[aria-pressed="true"] {
-  background: linear-gradient(180deg, #fff6dd, #f2d492);
-  color: var(--wood); border-color: #8a5a21; font-weight: 700;
+  background: #f7e7c9; color: var(--wood); border-color: var(--gold); font-weight: 700;
 }
 @media (max-width: 860px) {
   .room-tabs { padding: 8px 12px; }
