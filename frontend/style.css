@@ -324,8 +324,15 @@ a.btn { display: inline-flex; align-items: center; }
 .badge-withdrawn { background: #655347; }
 .filters select, .filters input, .form input:not([type="checkbox"]), .form select, .form textarea,
 .submission-review input:not([type="checkbox"]), .submission-review textarea, .submission-review select,
-.quest-review-page select, .quest-review-page textarea {
+.quest-review-page select, .quest-review-page textarea,
+.archive-search input, .archive-search select {
   background: var(--paper); color: var(--text); border: 1px solid var(--border); border-radius: 5px;
+}
+.filters select, .form select, .record-filters select, .archive-search select {
+  appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%233b2921' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 12px 8px;
+  padding-right: 30px;
 }
 .panel { background: var(--paper); border-left: 3px solid var(--gold); }
 .panel-close { background: #f0dfbf; }
@@ -621,6 +628,7 @@ body.view-reception .reception-view { display: flex; flex-direction: column; pad
 .archive-view .hint { color: #e8d5ae; }
 .archive-search { display: flex; flex-wrap: wrap; gap: 12px; width: 100%; }
 .archive-search label { display: grid; gap: 4px; color: #fff6e3; font-size: 13px; flex: 1; min-width: 150px; }
+.archive-search input, .archive-search select { width: 100%; min-width: 0; min-height: 44px; padding: 6px; font-size: 16px; }
 .archive-results { display: grid; gap: 8px; width: 100%; }
 .archive-counts { display: grid; gap: 6px; width: 100%; }
 .count-row {
