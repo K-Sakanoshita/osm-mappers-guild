@@ -747,10 +747,10 @@ body.view-page .hall-board, body.view-page .layout, body.view-page .archive-main
   body.view-hall .hall, body.view-reception .reception-view, body.view-archive .archive-view,
   .room-stage .reception-head, .room-stage .archive-inner { display: contents; }
   .room-stage .room-tabs {
-    grid-area: tabs; flex-direction: column; gap: 8px; justify-content: space-between;
+    grid-area: tabs; flex-direction: column; gap: 8px;
     padding: 0; background: transparent; border-bottom: 0;
   }
-  .room-stage .room-tabs button { flex: none; max-width: none; width: 100%; padding: 8px 2px; font-size: 13px; }
+  .room-stage .room-tabs button { flex: none; max-width: none; width: 100%; padding: 12px 2px; font-size: 13px; }
   .guild-home .room-stage .hall-art, .guild-home .room-stage .reception-art, .guild-home .room-stage .archive-art {
     grid-area: art; width: 100%; height: auto; max-height: none; margin: 0;
   }
@@ -799,10 +799,10 @@ body.view-page .hall-board, body.view-page .layout, body.view-page .archive-main
   .room-stage .reception-head, .room-stage .archive-inner,
   .room-stage .hall-side, .room-stage .reception-side { display: contents; }
   .room-stage .room-tabs {
-    grid-area: tabs; flex-direction: column; gap: 8px; justify-content: space-between;
+    grid-area: tabs; flex-direction: column; gap: 8px;
     padding: 0; background: transparent; border-bottom: 0;
   }
-  .room-stage .room-tabs button { flex: none; max-width: none; width: 100%; padding: 8px 2px; font-size: 13px; }
+  .room-stage .room-tabs button { flex: none; max-width: none; width: 100%; padding: 12px 2px; font-size: 13px; }
   .room-stage .hall-art, .room-stage .reception-art, .room-stage .archive-art {
     grid-area: art; width: 100%; height: auto; margin: 0;
   }
