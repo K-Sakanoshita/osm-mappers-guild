@@ -769,7 +769,7 @@ body.view-page .hall-board, body.view-page .layout, body.view-page .archive-main
      The room header (tabs / art / message / menu) scrolls away with the
      content; no inner scrollers inside the stage. The map keeps a fixed
      height so it stays usable while the stage scrolls. */
-  .room-stage { overflow-y: auto; grid-template-rows: auto auto auto; }
+  .room-stage { overflow-y: auto; grid-template-rows: auto auto auto; align-content: start; }
   .room-stage .hall-board { overflow-y: visible; }
   .room-stage .archive-main { overflow: visible; }
   .room-stage .sidebar { overflow-y: visible; }
